@@ -1,0 +1,147 @@
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using LLama;
+using LLama.Common;
+using LLama.Native;
+
+namespace JevChatAnalyzer.Core.Judge.ChineseDecision;
+
+/// <summary>
+///     Chinese Decision GGUF 推理：Qwen3.5 + hmm-zh-v1 提示，读末位 A–Z logits 得到候选概率。
+///     只在 CPU 上运行；一个实例持有一份权重，每次请求新建上下文避免 KV 残留。
+/// </summary>
+public sealed class ChineseDecisionModel : IDisposable
+{
+    private const string Letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    private const string ChatPrefix = "<|im_start|>user\n";
+    private const string ChatSuffix = "<|im_end|>\n<|im_start|>assistant\n";
+
+    private static readonly JsonSerializerOptions StateJson = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    private readonly object _gate = new();
+    private readonly ModelParams _parameters;
+    private readonly LLamaWeights _weights;
+    private readonly double _temperature;
+
+    public ChineseDecisionModel(string modelDirectory, int threads = 8)
+    {
+        ModelDirectory = modelDirectory;
+        var gguf = Directory.GetFiles(modelDirectory, "*.gguf").FirstOrDefault()
+                   ?? throw new FileNotFoundException("目录中没有 GGUF 权重", modelDirectory);
+        ModelPath = gguf;
+        _parameters = new ModelParams(gguf)
+        {
+            ContextSize = 4096,
+            BatchSize = 1024,
+            Threads = Math.Max(1, threads)
+        };
+        _weights = LLamaWeights.LoadFromFile(_parameters);
+        _temperature = ReadTemperature(modelDirectory);
+    }
+
+    public string ModelDirectory { get; }
+
+    public string ModelPath { get; }
+
+    /// <summary>choice：给定上下文、问题与候选，返回按候选顺序的概率。</summary>
+    public double[] Choice(object state, string instructions,
+        IReadOnlyList<(string Key, string Description)> options)
+    {
+        if (options.Count is 0 or > 26)
+            throw new ArgumentException("choice 需要 1–26 个候选", nameof(options));
+
+        var prompt = BuildPrompt(state, instructions, options);
+        var probabilities = Predict(prompt, options.Count);
+        return probabilities;
+    }
+
+    /// <summary>noul：P(true)。</summary>
+    public double Noul(object state, string instructions,
+        (string Key, string Description)? trueOption = null,
+        (string Key, string Description)? falseOption = null)
+    {
+        var t = trueOption ?? ("true", "是");
+        var f = falseOption ?? ("false", "否");
+        var probabilities = Choice(state, instructions, [f, t]);
+        return probabilities[1];
+    }
+
+    /// <summary>score：有序等级的概率分布与期望值。</summary>
+    public (double Value, double[] Probabilities) Score(object state, string instructions,
+        IReadOnlyList<string> levels, IReadOnlyList<double>? values = null)
+    {
+        var options = levels.Select((level, i) => ($"{i}", level)).ToList();
+        var probabilities = Choice(state, instructions, options);
+        var scale = values ?? Enumerable.Range(0, levels.Count).Select(i => (double)i).ToArray();
+        if (scale.Count != levels.Count)
+            throw new ArgumentException("分值数量必须与等级一致", nameof(values));
+        return (probabilities.Select((p, i) => p * scale[i]).Sum(), probabilities);
+    }
+
+    public static string BuildPrompt(object state, string instructions,
+        IReadOnlyList<(string Key, string Description)> options)
+    {
+        var json = state as string ?? JsonSerializer.Serialize(state, StateJson);
+        var sb = new StringBuilder();
+        sb.Append("待判断的上下文：\n").Append(json);
+        sb.Append("\n\n问题：\n").Append(instructions);
+        sb.Append("\n\n候选项：\n");
+        for (var i = 0; i < options.Count; i++)
+            sb.Append(Letters[i]).Append(": ").Append(options[i].Key).Append(" — ")
+                .Append(options[i].Description).Append('\n');
+        sb.Append("只返回候选项对应的字母。");
+        return ChatPrefix + sb + ChatSuffix;
+    }
+
+    private double[] Predict(string prompt, int optionCount)
+    {
+        lock (_gate)
+        {
+            using var context = _weights.CreateContext(_parameters);
+            var tokens = _weights.Tokenize(prompt, true, true, Encoding.UTF8).ToArray();
+            if (tokens.Length >= _parameters.ContextSize)
+                throw new InvalidOperationException("输入超过上下文长度（4096 tokens）");
+
+            var batch = new LLamaBatch();
+            for (var i = 0; i < tokens.Length; i++)
+                batch.Add(tokens[i], i, (LLamaSeqId)0, i == tokens.Length - 1);
+            var decode = context.Decode(batch);
+            if (decode != DecodeResult.Ok)
+                throw new InvalidOperationException($"llama_decode 失败：{decode}");
+
+            var logits = context.NativeHandle.GetLogitsIth(-1);
+            var scores = new double[optionCount];
+            for (var i = 0; i < optionCount; i++)
+            {
+                var letter = Letters[i].ToString();
+                var ids = _weights.Tokenize(letter, false, false, Encoding.UTF8).ToArray();
+                if (ids.Length != 1)
+                    throw new InvalidOperationException($"候选字母 {letter} 不是单 token");
+                scores[i] = logits[(int)ids[0]];
+            }
+
+            var scaled = scores.Select(v => v / _temperature).ToArray();
+            var max = scaled.Max();
+            var exp = scaled.Select(v => Math.Exp(v - max)).ToArray();
+            var sum = exp.Sum();
+            return exp.Select(v => v / sum).ToArray();
+        }
+    }
+
+    private static double ReadTemperature(string dir)
+    {
+        var path = Path.Combine(dir, "decision_config.json");
+        if (!File.Exists(path)) return 1.0;
+        using var json = JsonDocument.Parse(File.ReadAllText(path));
+        return json.RootElement.TryGetProperty("temperature", out var t) ? t.GetDouble() : 1.0;
+    }
+
+    public void Dispose()
+    {
+        _weights.Dispose();
+    }
+}
