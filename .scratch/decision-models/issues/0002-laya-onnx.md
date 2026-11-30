@@ -14,3 +14,13 @@
 
 - 同一 state/questions 下，ONNX 与 TorchSharp 的 choice 标签一致率 ≥ 99%，score 差值 < 0.05。
 - 三项模型均可下载、启用、热切换。
+
+## 进展
+
+- 导出脚本已固化：`scripts/export_laya_onnx.py`（基于 laya Apache-2.0 脚本，修补 torch 2.5 兼容）。
+- 三个 checkpoint 已在本机导出并通过 torch↔ONNX 1e-4 校验：
+  - multilingual：encoder 1.2 GB + head 58 MB + tokenizer 33 MB
+  - english：encoder 1.5 GB + head 102 MB + tokenizer 3.5 MB
+  - typed-decisions：encoder 1.5 GB + head 102 MB + tokenizer 3.5 MB
+- NLaya.Onnx 与 TorchSharp 单例对照：choice `refund` 概率 0.997 vs 0.997。
+- 待办：将导出物托管到可下载仓库（HF/GitHub Release），再把 `JudgeModelCatalog` 的 Laya 文件清单填上。
