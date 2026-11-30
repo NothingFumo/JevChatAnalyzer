@@ -30,6 +30,12 @@ public sealed class AppSettings
     /// <summary>自动写回：判读对方消息后入队，微信退出后自动落库（本软件的核心动作，默认开）。</summary>
     public bool AutoWriteEnabled { get; set; } = true;
 
+    /// <summary>当前启用的本地判读模型 id（见 JudgeModelCatalog）。</summary>
+    public string JudgeModelId { get; set; } = "laya-multilingual";
+
+    /// <summary>模型下载源：auto / official / hf-mirror / modelscope。</summary>
+    public string ModelMirror { get; set; } = "auto";
+
     /// <summary>起草（候选回复）开关与配置。</summary>
     public bool DraftEnabled { get; set; }
 
