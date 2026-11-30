@@ -9,6 +9,9 @@
   <ItemGroup>
     <PackageReference Include="libtorch-cpu-win-x64" Version="2.10.0" />
     <PackageReference Include="NLaya" Version="1.0.0" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
+    <PackageReference Include="Tokenizers.DotNet" Version="1.4.1" />
+    <PackageReference Include="Tokenizers.DotNet.runtime.win-x64" Version="1.4.1" />
     <PackageReference Include="NLaya.TorchSharp" Version="1.0.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.0" />
     <PackageReference Include="ZstdSharp.Port" Version="0.8.8" />
