@@ -15,7 +15,7 @@ public sealed class ChineseDecisionModel : IDisposable
 {
     private const string Letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     private const string ChatPrefix = "<|im_start|>user\n";
-    private const string ChatSuffix = "<|im_end|>\n<|im_start|>assistant\n";
+    private const string ChatSuffix = "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
 
     private static readonly JsonSerializerOptions StateJson = new()
     {
@@ -25,6 +25,7 @@ public sealed class ChineseDecisionModel : IDisposable
     private readonly object _gate = new();
     private readonly ModelParams _parameters;
     private readonly LLamaWeights _weights;
+    private readonly ChineseDecisionTokenizer _tokenizer;
     private readonly double _temperature;
 
     public ChineseDecisionModel(string modelDirectory, int threads = 8)
@@ -40,6 +41,8 @@ public sealed class ChineseDecisionModel : IDisposable
             Threads = Math.Max(1, threads)
         };
         _weights = LLamaWeights.LoadFromFile(_parameters);
+        // 官方 GGUF 路径用 tokenizer.json 而不是 llama.cpp 自带分词：换行等 token 不一致会改变 logits。
+        _tokenizer = new ChineseDecisionTokenizer(Path.Combine(modelDirectory, "tokenizer.json"));
         _temperature = ReadTemperature(modelDirectory);
     }
 
@@ -102,7 +105,7 @@ public sealed class ChineseDecisionModel : IDisposable
         lock (_gate)
         {
             using var context = _weights.CreateContext(_parameters);
-            var tokens = _weights.Tokenize(prompt, true, true, Encoding.UTF8).ToArray();
+            var tokens = _tokenizer.Encode(prompt).Select(v => (LLamaToken)v).ToArray();
             if (tokens.Length >= _parameters.ContextSize)
                 throw new InvalidOperationException("输入超过上下文长度（4096 tokens）");
 
@@ -118,7 +121,7 @@ public sealed class ChineseDecisionModel : IDisposable
             for (var i = 0; i < optionCount; i++)
             {
                 var letter = Letters[i].ToString();
-                var ids = _weights.Tokenize(letter, false, false, Encoding.UTF8).ToArray();
+                var ids = _tokenizer.Encode(letter).ToArray();
                 if (ids.Length != 1)
                     throw new InvalidOperationException($"候选字母 {letter} 不是单 token");
                 scores[i] = logits[(int)ids[0]];

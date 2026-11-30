@@ -17,7 +17,7 @@ public class ChineseDecisionModelTests
         Assert.Contains("A: 无风险 — 普通聊天", prompt);
         Assert.Contains("B: 有风险 — 涉及转账", prompt);
         Assert.Contains("只返回候选项对应的字母。", prompt);
-        Assert.EndsWith("<|im_end|>\n<|im_start|>assistant\n", prompt);
+        Assert.EndsWith("<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", prompt);
     }
 
     [Fact]
