@@ -216,7 +216,7 @@ public sealed class AccountWriteBack
                 changed = db.LastChanges();
                 if (changed == 0) throw new WriteBackRejected($"目标行在还原过程中消失（{entry.TableName}#{localId}）");
 
-                if (entry.JudgmentTableName is { } judgmentTable)
+                if (entry.JudgmentTableName is { } judgmentTable && TableExists(db, judgmentTable))
                 {
                     var judgmentLocalId = entry.JudgmentLocalId;
                     if (judgmentLocalId is null && entry.JudgmentServerId is { } serverId)
@@ -257,7 +257,7 @@ public sealed class AccountWriteBack
                 throw;
             }
 
-            if (entry.JudgmentTableName is { } table)
+            if (entry.JudgmentTableName is { } table && TableExists(db, table))
             {
                 var left = db.Query($"SELECT COUNT(*) AS n FROM \"{Esc(table)}\" ")[0].Int("n");
                 if (left == 0) db.Execute($"DROP TABLE \"{Esc(table)}\"");
@@ -294,7 +294,8 @@ public sealed class AccountWriteBack
                             WHERE local_id = {insertedLocalId} AND IFNULL(source,'') = '{ChatStore.AnnotationBubbleSource}'
                             """);
                 if (db.LastChanges() == 0) throw new WriteBackRejected("新增气泡已不存在（可能被删除或被改写）");
-                if (entry.JudgmentTableName is { } table && entry.JudgmentLocalId is { } judgmentId)
+                if (entry.JudgmentTableName is { } table && entry.JudgmentLocalId is { } judgmentId &&
+                    TableExists(db, table))
                     db.Execute($"DELETE FROM \"{Esc(table)}\" WHERE local_id = {judgmentId}");
                 db.Execute("COMMIT");
             }
@@ -326,7 +327,7 @@ public sealed class AccountWriteBack
                 throw;
             }
 
-            if (entry.JudgmentTableName is { } judgmentTable)
+            if (entry.JudgmentTableName is { } judgmentTable && TableExists(db, judgmentTable))
             {
                 var left = db.Query($"SELECT COUNT(*) AS n FROM \"{Esc(judgmentTable)}\"")[0].Int("n");
                 if (left == 0) db.Execute($"DROP TABLE \"{Esc(judgmentTable)}\"");
@@ -394,6 +395,9 @@ public sealed class AccountWriteBack
         throw new WriteBackRejected(
             $"目标消息表 {entry.TableName} 已不存在（微信可能删除了该会话或清理了消息）。");
     }
+
+    private static bool TableExists(SqlCipherNative db, string table) =>
+        db.Query($"SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = '{Esc(table)}'").Count > 0;
 
     private bool HasTable(string shard, string table)
     {

@@ -585,6 +585,44 @@ public class AccountWriteBackTests : IDisposable
     }
 
     [Fact]
+    public void 判读伪表被微信清理_撤销引用块仍成功还原()
+    {
+        var (dbPath, key) = CreateShardWithTextMessage();
+        var service = Service();
+        var entry = service.AnnotateMessage(dbPath, "Msg_test", "wxid_me", "456789@chatroom",
+            SampleFocus, "判读");
+
+        // 真实事故：微信清理/轮转掉了判读伪表，但目标消息表还在
+        using (var db = SqlCipherNative.OpenReadWrite(dbPath, key))
+            db.Execute($"DROP TABLE \"{MessageTable.For(AccountWriteBack.JudgmentSessionId)}\"");
+
+        var changed = service.Revoke(entry);
+
+        Assert.Equal(1, changed);
+        using (var db = SqlCipherNative.OpenReadOnly(dbPath, key))
+            Assert.Equal("今晚吃饭吗", db.Query("SELECT message_content FROM Msg_test WHERE local_id = 4537")[0].Text("message_content"));
+        Assert.Equal(WriteState.Revoked, _ledger.GetWriteBack(entry.Id)!.State);
+    }
+
+    [Fact]
+    public void 判读伪表被微信清理_撤销新增气泡仍成功()
+    {
+        var (dbPath, key) = CreateShardWithTextMessage(49, QuoteReplyContent);
+        var service = Service();
+        var focus = SampleFocus with { DisplayText = "我同意" };
+        var entry = service.AnnotateMessage(dbPath, "Msg_test", "wxid_me", "456789@chatroom", focus, "判读");
+
+        using (var db = SqlCipherNative.OpenReadWrite(dbPath, key))
+            db.Execute($"DROP TABLE \"{MessageTable.For(AccountWriteBack.JudgmentSessionId)}\"");
+
+        var changed = service.Revoke(entry);
+
+        Assert.Equal(1, changed);
+        Assert.Equal(1, CountTargetRows(dbPath, key));
+        Assert.Equal(WriteState.Revoked, _ledger.GetWriteBack(entry.Id)!.State);
+    }
+
+    [Fact]
     public void 目标消息是对方引用回复_重复写回_不堆积气泡()
     {
         var (dbPath, key) = CreateShardWithTextMessage(49, QuoteReplyContent);
