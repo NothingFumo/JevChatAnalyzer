@@ -82,6 +82,7 @@ public sealed partial class SettingsPage : Page
         MirrorOfficial.IsChecked = s.ModelMirror != "hf-mirror";
         MirrorHf.IsChecked = s.ModelMirror == "hf-mirror";
         JudgeThreadsBox.Value = s.JudgeThreads;
+        JudgeGpuSwitch.IsOn = s.JudgeUseGpu;
         BuildJudgeCards();
         ShowJudgeStatus();
         var transcriber = AppState.Instance.Transcriber;
@@ -475,6 +476,13 @@ public sealed partial class SettingsPage : Page
         if (_loadingSettings) return;
         var settings = AppState.Instance.Settings;
         settings.ModelMirror = MirrorHf.IsChecked == true ? "hf-mirror" : "official";
+        AppState.Instance.SaveSettings();
+    }
+
+    private void JudgeGpu_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings) return;
+        AppState.Instance.Settings.JudgeUseGpu = JudgeGpuSwitch.IsOn;
         AppState.Instance.SaveSettings();
     }
 

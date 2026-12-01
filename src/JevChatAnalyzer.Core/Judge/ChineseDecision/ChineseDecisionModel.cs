@@ -4,6 +4,7 @@ using System.Text.Json;
 using LLama;
 using LLama.Common;
 using LLama.Native;
+using LLama.Native;
 
 namespace JevChatAnalyzer.Core.Judge.ChineseDecision;
 
@@ -29,8 +30,12 @@ public sealed class ChineseDecisionModel : IDisposable
     private LLamaContext? _context;
     private readonly double _temperature;
 
-    public ChineseDecisionModel(string modelDirectory, int threads = 8)
+    private static int _nativeConfigured;
+    private static bool _cudaEnabled;
+
+    public ChineseDecisionModel(string modelDirectory, int threads = 8, bool useGpu = false)
     {
+        var cuda = ConfigureNative(useGpu);
         ModelDirectory = modelDirectory;
         var gguf = Directory.GetFiles(modelDirectory, "*.gguf").FirstOrDefault()
                    ?? throw new FileNotFoundException("目录中没有 GGUF 权重", modelDirectory);
@@ -39,9 +44,10 @@ public sealed class ChineseDecisionModel : IDisposable
         {
             ContextSize = 4096,
             BatchSize = 1024,
-            Threads = Math.Max(1, threads)
+            Threads = Math.Max(1, threads),
+            GpuLayerCount = cuda ? -1 : 0
         };
-        _weights = LLamaWeights.LoadFromFile(_parameters);
+        _weights = LoadWeights(cuda);
         // 官方 GGUF 路径用 tokenizer.json 而不是 llama.cpp 自带分词：换行等 token 不一致会改变 logits。
         _tokenizer = new ChineseDecisionTokenizer(Path.Combine(modelDirectory, "tokenizer.json"));
         _temperature = ReadTemperature(modelDirectory);
@@ -50,6 +56,9 @@ public sealed class ChineseDecisionModel : IDisposable
     public string ModelDirectory { get; }
 
     public string ModelPath { get; }
+
+    /// <summary>本次加载是否真的用上了 GPU（CUDA 不可用时回退 CPU）。</summary>
+    public bool UsingGpu { get; private set; }
 
     /// <summary>choice：给定上下文、问题与候选，返回按候选顺序的概率。</summary>
     public double[] Choice(object state, string instructions,
@@ -136,6 +145,65 @@ public sealed class ChineseDecisionModel : IDisposable
             var exp = scaled.Select(v => Math.Exp(v - max)).ToArray();
             var sum = exp.Sum();
             return exp.Select(v => v / sum).ToArray();
+        }
+    }
+
+    /// <summary>首次加载前选择 CUDA 后端；同一进程只配置一次（切换开关需重启应用）。</summary>
+    private static bool ConfigureNative(bool useGpu)
+    {
+        if (Interlocked.Exchange(ref _nativeConfigured, 1) == 0)
+        {
+            _cudaEnabled = useGpu && TryLocateCuda();
+            NativeLibraryConfig.All.WithCuda(_cudaEnabled).WithAutoFallback(true);
+        }
+
+        return _cudaEnabled;
+    }
+
+    /// <summary>
+    ///     LLamaSharp 通过 CUDA_PATH/version.json 判断 CUDA 版本；只接受完整 CUDA Toolkit。
+    ///     找不到就只用 CPU，避免无谓的加载失败。
+    /// </summary>
+    private static bool TryLocateCuda()
+    {
+        var configured = Environment.GetEnvironmentVariable("CUDA_PATH");
+        if (!string.IsNullOrWhiteSpace(configured)
+            && File.Exists(Path.Combine(configured, "version.json")))
+            return true;
+
+        var root = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            "NVIDIA GPU Computing Toolkit", "CUDA");
+        if (!Directory.Exists(root)) return false;
+
+        var version = Directory.GetDirectories(root)
+            .OrderByDescending(p => p, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(p => File.Exists(Path.Combine(p, "version.json")));
+        if (version is null) return false;
+        Environment.SetEnvironmentVariable("CUDA_PATH", version);
+        return true;
+    }
+
+    private LLamaWeights LoadWeights(bool useGpu)
+    {
+        if (!useGpu)
+        {
+            UsingGpu = false;
+            return LLamaWeights.LoadFromFile(_parameters);
+        }
+
+        try
+        {
+            var weights = LLamaWeights.LoadFromFile(_parameters);
+            UsingGpu = true;
+            return weights;
+        }
+        catch
+        {
+            // 没有 CUDA 设备/运行库：回到 CPU 层，不阻断判读
+            _parameters.GpuLayerCount = 0;
+            UsingGpu = false;
+            return LLamaWeights.LoadFromFile(_parameters);
         }
     }
 

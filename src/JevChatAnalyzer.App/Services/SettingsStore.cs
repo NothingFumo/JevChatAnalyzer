@@ -40,6 +40,9 @@ public sealed class AppSettings : IJudgeSettings
     /// <summary>Chinese Decision（llama.cpp）的 CPU 线程数。</summary>
     public int JudgeThreads { get; set; } = 8;
 
+    /// <summary>Chinese Decision 尝试用 GPU（CUDA）；不可用时自动回退 CPU。</summary>
+    public bool JudgeUseGpu { get; set; } = true;
+
     /// <summary>起草（候选回复）开关与配置。</summary>
     public bool DraftEnabled { get; set; }
 

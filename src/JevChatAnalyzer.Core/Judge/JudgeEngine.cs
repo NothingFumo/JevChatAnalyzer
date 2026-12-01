@@ -15,6 +15,8 @@ public interface IJudgeSettings
     int JudgeThreads { get; }
 
     string ModelMirror { get; }
+
+    bool JudgeUseGpu { get; }
 }
 
 /// <summary>
@@ -314,7 +316,8 @@ public sealed class JudgeEngine : IAsyncDisposable
             return new SevenQuestionJudge(new SkejjaAnswerer(spec.Id, dir, threads), "skejja");
 
         if (spec.Runtime == JudgeRuntimeKind.LlamaCpp)
-            return new SevenQuestionJudge(new ChineseDecisionAnswerer(spec.Id, dir, threads),
+            return new SevenQuestionJudge(
+                new ChineseDecisionAnswerer(spec.Id, dir, threads, _settings.JudgeUseGpu),
                 "chinese-decision");
 
         throw new JudgeException($"「{spec.DisplayName}」的本地运行时尚未接入。");

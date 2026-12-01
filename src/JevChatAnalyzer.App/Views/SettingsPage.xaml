@@ -227,6 +227,11 @@
                     </Grid>
                     <NumberBox x:Name="JudgeThreadsBox" Header="CPU 线程数（Chinese Decision）"
                                Minimum="1" Maximum="32" SmallChange="1" ValueChanged="JudgeThreads_Changed" />
+                    <ToggleSwitch x:Name="JudgeGpuSwitch" OnContent="GPU 加速（NVIDIA CUDA）"
+                                  OffContent="GPU 加速：关" Toggled="JudgeGpu_Toggled" />
+                    <TextBlock TextWrapping="Wrap" FontSize="12"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="仅影响 Chinese Decision（llama.cpp）。需要 NVIDIA 驱动；CUDA 不可用时自动回退 CPU。修改后重启应用生效。" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <ProgressBar x:Name="JudgeProgress" Width="240" Maximum="100" VerticalAlignment="Center" />
                         <Button x:Name="CancelJudgeButton" Content="取消下载" Height="32" IsEnabled="False"

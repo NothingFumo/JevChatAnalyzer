@@ -219,6 +219,8 @@ public class JudgeModelCatalogTests : IDisposable
         public int JudgeThreads => 4;
 
         public string ModelMirror => "official";
+
+        public bool JudgeUseGpu => false;
     }
 
     private sealed class FakeRuntime(string id) : IJudgeRuntime

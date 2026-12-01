@@ -12,10 +12,11 @@ public sealed class ChineseDecisionAnswerer : JudgeAnswerer
     private readonly string _modelId;
     private ChineseDecisionModel? _model;
 
-    public ChineseDecisionAnswerer(string modelId, string modelDirectory, int threads = 8)
+    public ChineseDecisionAnswerer(string modelId, string modelDirectory, int threads = 8,
+        bool useGpu = false)
     {
         _modelId = modelId;
-        _model = new ChineseDecisionModel(modelDirectory, threads);
+        _model = new ChineseDecisionModel(modelDirectory, threads, useGpu);
     }
 
     public override string ModelId => _modelId;
