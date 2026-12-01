@@ -35,8 +35,6 @@ public sealed record JudgeModelSpec(
     IReadOnlyList<JudgeModelFile> Files,
     JudgeModelArchive? Archive = null)
 {
-    /// <summary>文件清单是否已随适配器提供；没有清单时不可下载。</summary>
-    public bool ManifestReady => Files.Count > 0;
 }
 
 /// <summary>七项本地判读模型的元数据。文件清单由对应适配器的票补齐。</summary>
@@ -58,7 +56,15 @@ public static class JudgeModelCatalog
             "mmBERT-base，100+ 语言，中文主力判读模型。",
             647L * 1024 * 1024, JudgeRuntimeKind.Onnx,
             ["中文", "多语言", "推荐"],
-            "convaiinnovations/laya-multilingual", null, []),
+            "convaiinnovations/laya-multilingual", null,
+            [
+                new("config.json", 2083),
+                new("encoder/config.json", 1938),
+                new("model.safetensors", 643_835_514),
+                new("rl_agent_config.json", 472),
+                new("tokenizer/tokenizer.json", 34_363_188),
+                new("tokenizer/tokenizer_config.json", 524)
+            ]),
         new(LayaEnglishId, "Laya English",
             "ModernBERT-large，英文场景更强，不支持中文。",
             804L * 1024 * 1024, JudgeRuntimeKind.Onnx,

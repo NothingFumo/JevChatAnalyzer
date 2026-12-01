@@ -20,18 +20,11 @@ public sealed class JudgeService : IAsyncDisposable
         _settings = settings;
     }
 
-    public JudgeModelInstaller Installer { get; } = new();
+    private readonly JudgeModelStore _store = new();
 
     public string SelectedModelId => _settings().JudgeModelId;
 
     public IJudgeRuntime? Current => _manager.Current;
-
-    /// <summary>已接入运行时的模型（其余目录项待 ONNX/Skejja 适配器）。</summary>
-    public static IReadOnlyList<JudgeModelSpec> SupportedModels { get; } = JudgeModelCatalog.All
-        .Where(s => s.Id is JudgeModelCatalog.LayaMultilingualId or JudgeModelCatalog.LayaEnglishId
-            or JudgeModelCatalog.LayaTypedId or JudgeModelCatalog.SkejjaId or JudgeModelCatalog.Decision08BId
-            or JudgeModelCatalog.Decision2BId or JudgeModelCatalog.Decision4BId)
-        .ToList();
 
     public async Task<JudgeVerdict> JudgeAsync(JudgeRequest request, CancellationToken ct = default)
     {
@@ -49,10 +42,7 @@ public sealed class JudgeService : IAsyncDisposable
     /// <summary>热切换到指定模型：加载成功才写回设置；失败时设置与旧模型都保持不变。</summary>
     public async Task SwitchToAsync(string modelId, CancellationToken ct = default)
     {
-        var spec = JudgeModelCatalog.Get(modelId);
-        if (!SupportedModels.Contains(spec))
-            throw new JudgeException($"「{spec.DisplayName}」的本地运行时尚未接入。");
-
+        JudgeModelCatalog.Get(modelId);
         var previous = _settings().JudgeModelId;
         _settings().JudgeModelId = modelId;
         try
@@ -73,7 +63,6 @@ public sealed class JudgeService : IAsyncDisposable
         try
         {
             var spec = JudgeModelCatalog.Get(SelectedModelId);
-            if (!SupportedModels.Contains(spec)) return;
             var (present, total, _) = Status(spec.Id);
             if (total == 0 || present < total) return;
             await Task.Run(() => GetRuntimeAsync(ct), ct).ConfigureAwait(false);
@@ -85,41 +74,19 @@ public sealed class JudgeService : IAsyncDisposable
     }
 
     /// <summary>下载（或补齐）指定模型。</summary>
-    public async Task DownloadAsync(string modelId, IProgress<DownloadProgress>? progress = null,
+    public Task DownloadAsync(string modelId, IProgress<DownloadProgress>? progress = null,
         CancellationToken ct = default)
     {
         var spec = JudgeModelCatalog.Get(modelId);
-        if (spec.Id == JudgeModelCatalog.LayaMultilingualId)
-        {
-            await new LayaModel().EnsureAsync(progress, ct).ConfigureAwait(false);
-            return;
-        }
-
-        if (spec.Id is JudgeModelCatalog.LayaEnglishId or JudgeModelCatalog.LayaTypedId)
-        {
-            await Installer.DownloadAsync(spec, Mirror(), progress, ct).ConfigureAwait(false);
-            return;
-        }
-
-        if (spec.Runtime != JudgeRuntimeKind.LlamaCpp)
-            throw new JudgeException($"「{spec.DisplayName}」的下载源尚未接入。");
-
-        await Installer.DownloadAsync(spec, Mirror(), progress, ct).ConfigureAwait(false);
+        return _store.DownloadAsync(spec, Mirror(), progress, ct);
     }
 
     /// <summary>模型就绪状态（实查文件）。</summary>
     public (int Present, int Total, string Directory) Status(string modelId)
     {
         var spec = JudgeModelCatalog.Get(modelId);
-        if (spec.Id == JudgeModelCatalog.LayaMultilingualId)
-        {
-            var dir = LayaModel.DefaultDirectory();
-            var status = new LayaModel(dir).Status();
-            return (status.Present, status.Total, dir);
-        }
-
-        var (present, total) = Installer.Status(spec);
-        return (present, total, Installer.DirectoryOf(spec));
+        var (present, total) = _store.Status(spec);
+        return (present, total, _store.DirectoryOf(spec));
     }
 
     public ValueTask DisposeAsync()
@@ -153,65 +120,34 @@ public sealed class JudgeService : IAsyncDisposable
 
     private Func<IJudgeRuntime> CreateFactory(JudgeModelSpec spec)
     {
-        if (spec.Id == JudgeModelCatalog.LayaMultilingualId)
+        if (!_store.IsReady(spec))
         {
-            var status = new LayaModel().Status();
-            if (!status.Ready)
-                throw new JudgeException(
-                    $"「{spec.DisplayName}」未下载完整（{status.Present}/{status.Total} 文件），请先在设置中下载。");
-            return () => new LayaJudge();
-        }
-
-        if (spec.Id is JudgeModelCatalog.LayaEnglishId or JudgeModelCatalog.LayaTypedId)
-        {
-            if (!Installer.IsReady(spec))
-            {
-                var (present, total) = Installer.Status(spec);
-                throw new JudgeException(
-                    $"「{spec.DisplayName}」未下载完整（{present}/{total} 文件），请先在设置中下载。");
-            }
-
-            var layaDir = Installer.DirectoryOf(spec);
-            return () => new LayaJudge(new LayaModel(layaDir), spec.Id);
-        }
-
-        if (spec.Id == JudgeModelCatalog.SkejjaId)
-        {
-            if (!Installer.IsReady(spec))
-            {
-                var (present, total) = Installer.Status(spec);
-                throw new JudgeException(
-                    $"「{spec.DisplayName}」未下载完整（{present}/{total} 文件），请先在设置中下载。");
-            }
-
-            var skejjaThreads = Math.Clamp(_settings().JudgeThreads, 1, 32);
-            var skejjaDir = Installer.DirectoryOf(spec);
-            return () => new SkejjaRuntime(spec.Id, skejjaDir, skejjaThreads);
-        }
-
-        if (spec.Runtime != JudgeRuntimeKind.LlamaCpp)
-            throw new JudgeException($"「{spec.DisplayName}」的本地运行时尚未接入。");
-
-        if (!Installer.IsReady(spec))
-        {
-            var (present, total) = Installer.Status(spec);
+            var (present, total) = _store.Status(spec);
             throw new JudgeException(
                 $"「{spec.DisplayName}」未下载完整（{present}/{total} 文件），请先在设置中下载。");
         }
 
-        var dir = Installer.DirectoryOf(spec);
+        var dir = _store.DirectoryOf(spec);
         var threads = Math.Clamp(_settings().JudgeThreads, 1, 32);
-        return () => new ChineseDecisionRuntime(spec.Id, dir, threads);
+
+        if (spec.Id is JudgeModelCatalog.LayaMultilingualId or JudgeModelCatalog.LayaEnglishId
+            or JudgeModelCatalog.LayaTypedId)
+            return () => new LayaJudge(new LayaModel(dir), spec.Id);
+
+        if (spec.Id == JudgeModelCatalog.SkejjaId)
+            return () => new SkejjaRuntime(spec.Id, dir, threads);
+
+        if (spec.Runtime == JudgeRuntimeKind.LlamaCpp)
+            return () => new ChineseDecisionRuntime(spec.Id, dir, threads);
+
+        throw new JudgeException($"「{spec.DisplayName}」的本地运行时尚未接入。");
     }
 
     /// <summary>单个模型的磁盘占用（multilingual 含旧 Torch 权重目录）。</summary>
     public long SizeOf(string modelId)
     {
         var spec = JudgeModelCatalog.Get(modelId);
-        var size = JudgeModelInstaller.DirectorySize(Installer.DirectoryOf(spec));
-        if (spec.Id == JudgeModelCatalog.LayaMultilingualId)
-            size += JudgeModelInstaller.DirectorySize(LayaModel.DefaultDirectory());
-        return size;
+        return _store.SizeOf(spec);
     }
 
     public long TotalSize()
@@ -226,12 +162,7 @@ public sealed class JudgeService : IAsyncDisposable
         if (string.Equals(_manager.Current?.ModelId, modelId, StringComparison.Ordinal))
             await _manager.UnloadAsync().ConfigureAwait(false);
 
-        Installer.Delete(spec);
-        if (spec.Id == JudgeModelCatalog.LayaMultilingualId)
-        {
-            var torchDir = LayaModel.DefaultDirectory();
-            if (Directory.Exists(torchDir)) Directory.Delete(torchDir, true);
-        }
+        _store.Delete(spec);
 
         if (string.Equals(_settings().JudgeModelId, modelId, StringComparison.Ordinal))
             _settings().JudgeModelId = JudgeModelCatalog.DefaultId;

@@ -17,7 +17,7 @@ public class SkejjaModelTests
     public void Catalog_Skejja清单已就绪且为压缩包()
     {
         var spec = JudgeModelCatalog.Get(JudgeModelCatalog.SkejjaId);
-        Assert.True(spec.ManifestReady);
+        Assert.NotEmpty(spec.Files);
         Assert.NotNull(spec.Archive);
         Assert.Contains(spec.Files, f => f.RelativePath == "tokenizer.json");
         Assert.Contains(spec.Files, f => f.RelativePath == "calibration.json");

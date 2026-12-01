@@ -8,14 +8,31 @@ namespace JevChatAnalyzer.Core.Judge;
 ///     判读模型的本地安装：目录、就绪判定、镜像源选择、逐文件下载与压缩包解包。
 ///     只负责文件，不加载运行时。
 /// </summary>
-public sealed class JudgeModelInstaller
+public sealed class JudgeModelStore
 {
-    public JudgeModelInstaller(string? root = null)
+    public static string DefaultRoot => Path.Combine(ModelDirs.DocumentsRoot(), "judge");
+
+    public JudgeModelStore(string? root = null)
     {
-        Root = root ?? Path.Combine(ModelDirs.DocumentsRoot(), "judge");
+        Root = root ?? DefaultRoot;
+        if (string.Equals(Root, DefaultRoot, StringComparison.OrdinalIgnoreCase))
+            MigrateLegacyLaya();
     }
 
     public string Root { get; }
+
+    /// <summary>把旧版 Laya multilingual 目录搬到统一模型目录（仅默认根执行一次，幂等）。</summary>
+    private void MigrateLegacyLaya()
+    {
+        var files = JudgeModelCatalog.Get(JudgeModelCatalog.LayaMultilingualId).Files
+            .Select(f => f.RelativePath).ToArray();
+        var target = Path.Combine(Root, JudgeModelCatalog.LayaMultilingualId);
+        ModelDirs.Migrate(target, ModelDirs.LayaMultilingual(), files);
+        var legacyLocal = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "JevChatAnalyzer", "models", "laya-multilingual");
+        ModelDirs.Migrate(target, legacyLocal, files);
+    }
 
     public string DirectoryOf(JudgeModelSpec spec)
     {
@@ -58,16 +75,16 @@ public sealed class JudgeModelInstaller
 
     public bool IsReady(JudgeModelSpec spec)
     {
-        return spec.ManifestReady && Status(spec) is var (present, total) && present == total;
+        var (present, total) = Status(spec);
+        return total > 0 && present == total;
     }
 
     /// <summary>下载（或补齐）一个模型。已存在的文件跳过；失败自动换下一个源。</summary>
     public async Task DownloadAsync(JudgeModelSpec spec, ModelMirror mirror,
         IProgress<DownloadProgress>? progress = null, CancellationToken ct = default)
     {
-        if (!spec.ManifestReady)
-            throw new InvalidOperationException(
-                $"「{spec.DisplayName}」的文件清单尚未随适配器提供，暂时不能下载。");
+        if (spec.Files.Count == 0 && spec.Archive is null)
+            throw new InvalidOperationException($"「{spec.DisplayName}」没有可下载的文件清单。");
 
         var dir = DirectoryOf(spec);
         Directory.CreateDirectory(dir);

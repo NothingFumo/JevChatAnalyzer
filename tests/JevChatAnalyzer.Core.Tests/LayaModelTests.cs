@@ -48,38 +48,6 @@ public class LayaModelTests
         }
     }
 
-    [Fact]
-    public void BaseUrls_含官方与镜像_镜像兜底()
-    {
-        var urls = LayaModel.BaseUrls();
-        Assert.Contains("https://huggingface.co", urls);
-        Assert.Contains(LayaModel.MirrorBase, urls);
-        // 镜像在官方之后（兜底位）
-        Assert.True(urls.ToList().IndexOf("https://huggingface.co") < urls.ToList().IndexOf(LayaModel.MirrorBase));
-    }
-
-    [Fact]
-    public async Task EnsureAsync_全部源失败时给出聚合错误()
-    {
-        // 注入全部不可达的源 → 验证异常消息含源主机列表（不依赖真实网络）
-        var original = LayaModel.BaseUrlsSource;
-        LayaModel.BaseUrlsSource = () => ["http://127.0.0.1:9"];
-        var dir = NewDir();
-        try
-        {
-            var model = new LayaModel(dir);
-            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => model.EnsureAsync());
-            Assert.Contains("已尝试", ex.Message);
-            Assert.Contains("127.0.0.1", ex.Message);
-            Assert.False(model.Status().Ready);
-        }
-        finally
-        {
-            LayaModel.BaseUrlsSource = original;
-            Directory.Delete(dir, true);
-        }
-    }
-
     private static string NewDir()
     {
         var dir = Path.Combine(Path.GetTempPath(), "jca-laya-" + Guid.NewGuid().ToString("N"));

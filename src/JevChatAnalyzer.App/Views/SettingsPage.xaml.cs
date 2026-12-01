@@ -330,10 +330,8 @@ public sealed partial class SettingsPage : Page
     {
         var state = AppState.Instance;
         var selected = string.Equals(state.Settings.JudgeModelId, spec.Id, StringComparison.Ordinal);
-        var supported = JudgeService.SupportedModels.Contains(spec);
         var (present, total, _) = state.Judge.Status(spec.Id);
         var ready = total > 0 && present == total;
-        var downloadable = spec.Id == JudgeModelCatalog.LayaMultilingualId || spec.ManifestReady;
         var active = string.Equals(state.Judge.Current?.ModelId, spec.Id, StringComparison.Ordinal);
         var busy = string.Equals(_judgeBusyModelId, spec.Id, StringComparison.Ordinal);
         var failed = _judgeErrors.TryGetValue(spec.Id, out var error);
@@ -343,7 +341,6 @@ public sealed partial class SettingsPage : Page
         else if (busy) stateText = "处理中…";
         else if (active) stateText = "使用中";
         else if (ready) stateText = "已就绪";
-        else if (!downloadable) stateText = "未托管";
         else stateText = "未下载";
 
         var radio = new RadioButton
@@ -397,12 +394,7 @@ public sealed partial class SettingsPage : Page
 
         string actionText;
         var actionEnabled = true;
-        if (!supported)
-        {
-            actionText = "暂未接入";
-            actionEnabled = false;
-        }
-        else if (busy)
+        if (busy)
         {
             actionText = "处理中…";
             actionEnabled = false;
@@ -415,11 +407,6 @@ public sealed partial class SettingsPage : Page
         else if (ready)
         {
             actionText = "使用此模型";
-        }
-        else if (!downloadable)
-        {
-            actionText = "未托管";
-            actionEnabled = false;
         }
         else
         {
@@ -572,9 +559,6 @@ public sealed partial class SettingsPage : Page
     private async void JudgeCardAction_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string id }) return;
-        var spec = JudgeModelCatalog.Get(id);
-        if (!JudgeService.SupportedModels.Contains(spec)) return;
-
         var (present, total, _) = AppState.Instance.Judge.Status(id);
         if (present < total && !await DownloadJudgeAsync(id)) return;
         await SwitchJudgeAsync(id);

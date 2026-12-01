@@ -33,11 +33,11 @@ public class JudgeModelCatalogTests : IDisposable
     }
 
     [Fact]
-    public void Installer_统计占用并删除模型目录()
+    public void Store_统计占用并删除模型目录()
     {
         var spec = new JudgeModelSpec("m", "模型", "", 1, JudgeRuntimeKind.Onnx, [], "repo", null,
             [new("a.bin", 1)]);
-        var installer = new JudgeModelInstaller(_dir);
+        var installer = new JudgeModelStore(_dir);
         var dir = Path.Combine(_dir, spec.Id);
         Directory.CreateDirectory(dir);
         File.WriteAllBytes(Path.Combine(dir, "a.bin"), new byte[11]);
@@ -49,7 +49,7 @@ public class JudgeModelCatalogTests : IDisposable
     }
 
     [Fact]
-    public void Installer_解包后展平单层目录()
+    public void Store_解包后展平单层目录()
     {
         var root = Path.Combine(_dir, "skejja");
         var inner = Path.Combine(root, "skejja-edge32k-ft6_onnx-int8");
@@ -57,7 +57,7 @@ public class JudgeModelCatalogTests : IDisposable
         File.WriteAllText(Path.Combine(inner, "model.onnx"), "x");
         File.WriteAllText(Path.Combine(inner, "tokenizer.json"), "x");
 
-        JudgeModelInstaller.FlattenSingleDirectory(root);
+        JudgeModelStore.FlattenSingleDirectory(root);
 
         Assert.True(File.Exists(Path.Combine(root, "model.onnx")));
         Assert.True(File.Exists(Path.Combine(root, "tokenizer.json")));
@@ -65,11 +65,11 @@ public class JudgeModelCatalogTests : IDisposable
     }
 
     [Fact]
-    public void Installer_按文件清单判定就绪()
+    public void Store_按文件清单判定就绪()
     {
         var spec = new JudgeModelSpec("m", "模型", "", 2, JudgeRuntimeKind.Onnx, [], "repo", null,
             [new("a.bin", 1), new("sub/b.bin", 1)]);
-        var installer = new JudgeModelInstaller(_dir);
+        var installer = new JudgeModelStore(_dir);
 
         Assert.Equal((0, 2), installer.Status(spec));
 
@@ -88,14 +88,14 @@ public class JudgeModelCatalogTests : IDisposable
     public void Resolve_单一镜像只给一个源(ModelMirror mirror, string expected)
     {
         var spec = Spec();
-        var url = Assert.Single(JudgeModelInstaller.Resolve(spec, "x.bin", mirror));
+        var url = Assert.Single(JudgeModelStore.Resolve(spec, "x.bin", mirror));
         Assert.Equal(expected, url.Url);
     }
 
     [Fact]
     public void Resolve_Auto先官方后镜像()
     {
-        var urls = JudgeModelInstaller.Resolve(Spec(), "x.bin", ModelMirror.Auto);
+        var urls = JudgeModelStore.Resolve(Spec(), "x.bin", ModelMirror.Auto);
         Assert.Equal(["huggingface.co", "hf-mirror.com"], urls.Select(u => u.Host));
     }
 
@@ -103,11 +103,11 @@ public class JudgeModelCatalogTests : IDisposable
     public void Resolve_ModelScope可用时优先且不回退()
     {
         var spec = Spec(modelScope: "org/repo");
-        var url = Assert.Single(JudgeModelInstaller.Resolve(spec, "x.bin", ModelMirror.ModelScope));
+        var url = Assert.Single(JudgeModelStore.Resolve(spec, "x.bin", ModelMirror.ModelScope));
         Assert.StartsWith("https://modelscope.cn/models/org/repo/", url.Url);
 
         // 没有 ModelScope 仓库的模型退回官方+镜像
-        var fallback = JudgeModelInstaller.Resolve(Spec(modelScope: null), "x.bin", ModelMirror.ModelScope);
+        var fallback = JudgeModelStore.Resolve(Spec(modelScope: null), "x.bin", ModelMirror.ModelScope);
         Assert.Equal(2, fallback.Count);
     }
 
@@ -115,7 +115,7 @@ public class JudgeModelCatalogTests : IDisposable
     public async Task Download_清单未就绪时明确拒绝()
     {
         var spec = new JudgeModelSpec("m", "模型", "", 1, JudgeRuntimeKind.Onnx, [], "repo", null, []);
-        var installer = new JudgeModelInstaller(_dir);
+        var installer = new JudgeModelStore(_dir);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             installer.DownloadAsync(spec, ModelMirror.Auto));
