@@ -334,14 +334,17 @@ public sealed partial class SettingsPage : Page
         var ready = total > 0 && present == total;
         var active = string.Equals(state.Judge.Current?.ModelId, spec.Id, StringComparison.Ordinal);
         var busy = string.Equals(_judgeBusyModelId, spec.Id, StringComparison.Ordinal);
-        var failed = _judgeErrors.TryGetValue(spec.Id, out var error);
+        _judgeErrors.TryGetValue(spec.Id, out var error);
+        var view = JudgeCard.Describe(present, total, active, busy, error, state.Judge.SizeOf(spec.Id));
 
-        string stateText;
-        if (failed) stateText = "失败：" + Clip(error!, 80);
-        else if (busy) stateText = "处理中…";
-        else if (active) stateText = "使用中";
-        else if (ready) stateText = "已就绪";
-        else stateText = "未下载";
+        var stateText = view.Status switch
+        {
+            JudgeCardStatus.Failed => "失败：" + Clip(view.Error!, 80),
+            JudgeCardStatus.Downloading => "处理中…",
+            JudgeCardStatus.Active => "使用中",
+            JudgeCardStatus.Ready => "已就绪",
+            _ => "未下载"
+        };
 
         var radio = new RadioButton
         {
@@ -392,26 +395,15 @@ public sealed partial class SettingsPage : Page
             FontSize = 13
         });
 
-        string actionText;
-        var actionEnabled = true;
-        if (busy)
+        var actionText = view.Status switch
         {
-            actionText = "处理中…";
-            actionEnabled = false;
-        }
-        else if (active)
-        {
-            actionText = "使用中";
-            actionEnabled = false;
-        }
-        else if (ready)
-        {
-            actionText = "使用此模型";
-        }
-        else
-        {
-            actionText = failed ? "重试下载" : "下载并使用";
-        }
+            JudgeCardStatus.Downloading => "处理中…",
+            JudgeCardStatus.Active => "使用中",
+            JudgeCardStatus.Ready => "使用此模型",
+            JudgeCardStatus.Failed => "重试下载",
+            _ => "下载并使用"
+        };
+        var actionEnabled = view.CanActivate || view.CanDownload;
 
         var action = new Button
         {
@@ -423,13 +415,12 @@ public sealed partial class SettingsPage : Page
         };
         action.Click += JudgeCardAction_Click;
 
-        var size = state.Judge.SizeOf(spec.Id);
         var delete = new Button
         {
             Content = "删除",
             Height = 32,
             Tag = spec.Id,
-            IsEnabled = size > 0 && !busy,
+            IsEnabled = view.CanDelete,
             HorizontalAlignment = HorizontalAlignment.Left
         };
         delete.Click += JudgeDelete_Click;
