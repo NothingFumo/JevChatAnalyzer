@@ -311,10 +311,11 @@ public sealed class JudgeEngine : IAsyncDisposable
             return new LayaJudge(new LayaModel(dir), spec.Id);
 
         if (spec.Id == JudgeModelCatalog.SkejjaId)
-            return new SkejjaRuntime(spec.Id, dir, threads);
+            return new SevenQuestionJudge(new SkejjaAnswerer(spec.Id, dir, threads), "skejja");
 
         if (spec.Runtime == JudgeRuntimeKind.LlamaCpp)
-            return new ChineseDecisionRuntime(spec.Id, dir, threads);
+            return new SevenQuestionJudge(new ChineseDecisionAnswerer(spec.Id, dir, threads),
+                "chinese-decision");
 
         throw new JudgeException($"「{spec.DisplayName}」的本地运行时尚未接入。");
     }

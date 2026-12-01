@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using JevChatAnalyzer.Core.Draft;
 using JevChatAnalyzer.Core.Messages;
@@ -6,21 +5,17 @@ using JevChatAnalyzer.Core.Messages;
 namespace JevChatAnalyzer.Core.Judge.Laya;
 
 /// <summary>
-///     本地 laya 判读：唯一判读来源。
-///     interface 三件事：判读一条待分析消息、候选回复重排序、模型状态；外加预热与释放。
-///     引擎加载、题目构建、答案映射、摘要全部藏在 implementation 里。
+///     Laya 判读后端：把 NLaya 的 state+questions 适配成 JudgeAnswerer，七题口径由 SevenQuestionJudge 持有。
 /// </summary>
-public sealed class LayaJudge : IJudgeRuntime
+public sealed class LayaJudge : SevenQuestionJudge
 {
     private readonly IAnswerSource _source;
-
-    private readonly string? _modelId;
 
     public LayaJudge() : this(new LayaModel())
     {
     }
 
-    public LayaJudge(LayaModel model) : this(model, null)
+    public LayaJudge(LayaModel model) : this(model, (string?)null)
     {
     }
 
@@ -30,49 +25,57 @@ public sealed class LayaJudge : IJudgeRuntime
     }
 
     internal LayaJudge(LayaModel model, IAnswerSource source, string? modelId = null)
+        : base(new LayaAnswerer(model, source, modelId ?? source.ModelId), "laya")
     {
         Model = model;
         _source = source;
-        _modelId = modelId;
     }
 
     /// <summary>模型（下载与就绪状态）。</summary>
     public LayaModel Model { get; }
 
-    public string ModelId => _modelId ?? _source.ModelId;
-
-    public Task UnloadAsync()
-    {
-        return _source.UnloadAsync();
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        await _source.DisposeAsync().ConfigureAwait(false);
-    }
-
-    /// <summary>模型就绪状态（设置页显示，实查文件）。</summary>
     public LayaModelStatus Status()
     {
         return Model.Status();
     }
 
-    /// <summary>判读一条待分析消息。模型未就绪时抛 <see cref="JudgeException" />（含缺失文件数）。</summary>
-    public async Task<JudgeVerdict> JudgeAsync(JudgeRequest request, CancellationToken ct = default)
+    /// <summary>预加载引擎（应用启动时后台调用）：模型未就绪或加载失败都直接返回，首次判读会重试。</summary>
+    public async Task WarmupAsync(CancellationToken ct = default)
+    {
+        if (!Model.Status().Ready) return;
+        try
+        {
+            await _source.WarmupAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            // 预热失败不影响启动；首次判读会重新加载并给出具体错误
+        }
+    }
+}
+
+internal sealed class LayaAnswerer : JudgeAnswerer
+{
+    private readonly LayaModel _model;
+    private readonly IAnswerSource _source;
+    private readonly string _modelId;
+
+    public LayaAnswerer(LayaModel model, IAnswerSource source, string modelId)
+    {
+        _model = model;
+        _source = source;
+        _modelId = modelId;
+    }
+
+    public override string ModelId => _modelId;
+
+    public override async Task<IReadOnlyDictionary<string, JudgeAnswer>> AnswerAllAsync(
+        JsonObject state, IReadOnlyList<QuestionSpec> specs, CancellationToken ct)
     {
         EnsureReady();
         try
         {
-            // 风险题交给确定性扫描：本地 laya 的风险判断不可靠，避免给出“无风险”的假安心。
-            var specs = JudgeProtocol.Specs.Where(s => s.Id != JudgeProtocol.RiskId).ToList();
-            var answers = await _source
-                .AnswerAsync(JudgeProtocol.BuildState(request), specs, ct)
-                .ConfigureAwait(false);
-            var merged = new Dictionary<string, JudgeAnswer>(answers)
-            {
-                [JudgeProtocol.RiskId] = RiskScanner.Scan(request.Focus.Text)
-            };
-            return JudgeProtocol.ToVerdict(merged, ModelId);
+            return await _source.AnswerAsync(state, specs, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -84,19 +87,20 @@ public sealed class LayaJudge : IJudgeRuntime
         }
     }
 
-    /// <summary>
-    ///     候选回复重排序（三段式第三段）：一道 choice 题，选项 = 各候选，选中项置顶。
-    ///     候选不足两条时原样返回；引擎给不出有效选择时保持原序。
-    /// </summary>
-    public async Task<IReadOnlyList<DraftSuggestion>> RerankAsync(JudgeRequest request,
-        IReadOnlyList<DraftSuggestion> candidates, CancellationToken ct = default)
+    public override async Task<JudgeAnswer> AnswerAsync(JsonObject state, QuestionSpec spec,
+        CancellationToken ct)
     {
-        if (candidates.Count < 2) return candidates;
+        var answers = await AnswerAllAsync(state, [spec], ct).ConfigureAwait(false);
+        return answers.TryGetValue(spec.Id, out var answer)
+            ? answer
+            : throw new JudgeException("laya 没有返回该题的答案。");
+    }
+
+    public override async Task<IReadOnlyList<DraftSuggestion>> RerankAsync(JsonObject state,
+        IReadOnlyList<DraftSuggestion> candidates, CancellationToken ct)
+    {
         EnsureReady();
         var spec = JudgeProtocol.RerankSpec(candidates.Select(c => c.Text).ToArray());
-        var state = JudgeProtocol.BuildState(request);
-        state["候选回复"] = JsonNode.Parse(JsonSerializer.Serialize(
-            candidates.Select((c, i) => new { id = $"候选{i + 1}", text = c.Text })));
         try
         {
             var answers = await _source.AnswerAsync(state, [spec], ct).ConfigureAwait(false);
@@ -118,31 +122,22 @@ public sealed class LayaJudge : IJudgeRuntime
         }
     }
 
-    /// <summary>预加载引擎（应用启动时后台调用）：模型未就绪或加载失败都直接返回，首次判读会重试。</summary>
-    public async Task WarmupAsync(CancellationToken ct = default)
+    public override Task UnloadAsync()
     {
-        if (!IsReady()) return;
-        try
-        {
-            await _source.WarmupAsync(ct).ConfigureAwait(false);
-        }
-        catch
-        {
-            // 预热失败不影响启动；首次判读会重新加载并给出具体错误
-        }
+        return _source.UnloadAsync();
     }
 
-    private bool IsReady()
+    public override async ValueTask DisposeAsync()
     {
-        return Model.Status().Ready;
+        await _source.DisposeAsync().ConfigureAwait(false);
     }
 
     private void EnsureReady()
     {
-        if (IsReady()) return;
-        var status = Model.Status();
+        var status = _model.Status();
+        if (status.Ready) return;
         throw new JudgeException(
-            $"laya 模型未就绪（{status.Present}/{status.Total} 文件）：请到 设置 → 本地 laya 下载模型。\n" +
+            $"laya 模型未就绪（{status.Present}/{status.Total} 文件）：请到 设置 → 本地判读模型 下载模型。\n" +
             $"目录：{status.Directory}");
     }
 }
