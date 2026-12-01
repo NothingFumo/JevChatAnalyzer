@@ -45,7 +45,7 @@ internal sealed class ConnectedVoiceTranscriber(AppState state) : IVoiceTranscri
     }
 }
 
-internal sealed class JudgeServiceConversationJudge(JudgeService judge) : IConversationJudge
+internal sealed class JudgeEngineConversationJudge(JudgeEngine judge) : IConversationJudge
 {
     public Task<JudgeVerdict> JudgeAsync(JudgeRequest request, CancellationToken ct)
     {

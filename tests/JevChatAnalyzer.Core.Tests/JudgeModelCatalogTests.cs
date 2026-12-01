@@ -122,23 +122,25 @@ public class JudgeModelCatalogTests : IDisposable
     }
 
     [Fact]
-    public async Task RuntimeManager_切换等待在飞判读完成再释放旧模型()
+    public async Task Engine_切换等待在飞判读完成再释放旧模型()
     {
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var old = new FakeRuntime("old") { JudgeGate = gate.Task };
-        var next = new FakeRuntime("new");
-        await using var manager = new JudgeRuntimeManager();
-        Assert.True(await manager.SwitchAsync("old", () => old));
+        var old = new FakeRuntime(JudgeModelCatalog.LayaMultilingualId) { JudgeGate = gate.Task };
+        var next = new FakeRuntime(JudgeModelCatalog.LayaEnglishId);
+        var settings = new FakeSettings();
+        var store = new JudgeModelStore(_dir);
+        await using var engine = new JudgeEngine(settings, store,
+            spec => spec.Id == JudgeModelCatalog.LayaMultilingualId ? old : next);
 
         var request = new JudgeRequest
         {
             Turns = [],
             Focus = new JudgeTurn("a", "hi", false)
         };
-        var judging = manager.JudgeAsync(request);
+        var judging = engine.JudgeAsync(request);
         await Task.Delay(50);
 
-        var switching = manager.SwitchAsync("new", () => next);
+        var switching = engine.SwitchToAsync(JudgeModelCatalog.LayaEnglishId);
         await Task.Delay(100);
 
         Assert.False(switching.IsCompleted);
@@ -146,52 +148,61 @@ public class JudgeModelCatalogTests : IDisposable
 
         gate.SetResult();
         await judging;
-        Assert.True(await switching);
+        await switching;
         Assert.True(old.Unloaded);
         Assert.True(old.Disposed);
-        Assert.Equal("new", manager.Current!.ModelId);
+        Assert.Equal(JudgeModelCatalog.LayaEnglishId, engine.Current!.ModelId);
     }
 
     [Fact]
-    public async Task RuntimeManager_卸载调用适配器Unload并清空Current()
+    public async Task Engine_同一模型连续判读只加载一次()
     {
-        var runtime = new FakeRuntime("m");
-        await using var manager = new JudgeRuntimeManager();
-        Assert.True(await manager.SwitchAsync("m", () => runtime));
+        var loads = 0;
+        var runtime = new FakeRuntime(JudgeModelCatalog.LayaMultilingualId);
+        await using var engine = new JudgeEngine(new FakeSettings(), new JudgeModelStore(_dir), _ =>
+        {
+            loads++;
+            return runtime;
+        });
 
-        await manager.UnloadAsync();
+        var request = new JudgeRequest { Turns = [], Focus = new JudgeTurn("a", "hi", false) };
+        await engine.JudgeAsync(request);
+        await engine.JudgeAsync(request);
+
+        Assert.Equal(1, loads);
+    }
+
+    [Fact]
+    public async Task Engine_删除当前模型先卸载再删目录()
+    {
+        var runtime = new FakeRuntime(JudgeModelCatalog.LayaMultilingualId);
+        var settings = new FakeSettings();
+        var store = new JudgeModelStore(_dir);
+        Directory.CreateDirectory(store.DirectoryOf(JudgeModelCatalog.Get(JudgeModelCatalog.LayaMultilingualId)));
+        await using var engine = new JudgeEngine(settings, store, _ => runtime);
+
+        await engine.JudgeAsync(new JudgeRequest { Turns = [], Focus = new JudgeTurn("a", "hi", false) });
+        await engine.DeleteAsync(JudgeModelCatalog.LayaMultilingualId);
 
         Assert.True(runtime.Unloaded);
-        Assert.Null(manager.Current);
+        Assert.Null(engine.Current);
     }
 
     [Fact]
-    public async Task RuntimeManager_切换释放旧模型_同一模型不重复加载()
+    public async Task Engine_新模型加载失败时旧模型保留()
     {
-        await using var manager = new JudgeRuntimeManager();
-        var first = new FakeRuntime("a");
-        var second = new FakeRuntime("b");
+        var first = new FakeRuntime(JudgeModelCatalog.LayaMultilingualId);
+        await using var engine = new JudgeEngine(new FakeSettings(), new JudgeModelStore(_dir), spec =>
+        {
+            if (spec.Id == JudgeModelCatalog.LayaEnglishId) throw new InvalidOperationException("boom");
+            return first;
+        });
 
-        Assert.True(await manager.SwitchAsync("a", () => first));
-        Assert.Same(first, manager.Current);
-        Assert.True(await manager.SwitchAsync("a", () => throw new InvalidOperationException()));
-        Assert.Same(first, manager.Current);
+        await engine.JudgeAsync(new JudgeRequest { Turns = [], Focus = new JudgeTurn("a", "hi", false) });
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            engine.SwitchToAsync(JudgeModelCatalog.LayaEnglishId));
 
-        Assert.True(await manager.SwitchAsync("b", () => second));
-        Assert.Same(second, manager.Current);
-        Assert.True(first.Disposed);
-        Assert.False(second.Disposed);
-    }
-
-    [Fact]
-    public async Task RuntimeManager_新模型加载失败时旧模型保留()
-    {
-        await using var manager = new JudgeRuntimeManager();
-        var first = new FakeRuntime("a");
-        Assert.True(await manager.SwitchAsync("a", () => first));
-
-        Assert.False(await manager.SwitchAsync("b", () => throw new InvalidOperationException("boom")));
-        Assert.Same(first, manager.Current);
+        Assert.Same(first, engine.Current);
         Assert.False(first.Disposed);
     }
 
@@ -199,6 +210,15 @@ public class JudgeModelCatalogTests : IDisposable
     {
         return new JudgeModelSpec("m", "模型", "", 1, JudgeRuntimeKind.Onnx, [], "repo", modelScope,
             [new("x.bin", 1)]);
+    }
+
+    private sealed class FakeSettings : IJudgeSettings
+    {
+        public string JudgeModelId { get; set; } = JudgeModelCatalog.LayaMultilingualId;
+
+        public int JudgeThreads => 4;
+
+        public string ModelMirror => "official";
     }
 
     private sealed class FakeRuntime(string id) : IJudgeRuntime

@@ -1,6 +1,7 @@
 using JevChatAnalyzer.Core.Accounts;
 using JevChatAnalyzer.Core.Analysis;
 using JevChatAnalyzer.Core.Draft;
+using JevChatAnalyzer.Core.Judge;
 using JevChatAnalyzer.Core.Judge.Laya;
 using JevChatAnalyzer.Core.Keys;
 using JevChatAnalyzer.Core.Ledger;
@@ -28,11 +29,11 @@ public sealed class AppState
         {
             Settings.MonitorAll = true;
         }
-        Judge = new JudgeService(() => Settings);
+        Judge = new JudgeEngine(Settings);
         Pipeline = new AnalysisPipeline(
             new ConnectedChatReader(this),
             new ConnectedVoiceTranscriber(this),
-            new JudgeServiceConversationJudge(Judge),
+            new JudgeEngineConversationJudge(Judge),
             new LedgerAnalysisSink(this),
             SnapshotSettings);
         Flow = new MessageFlow(this, Pipeline);
@@ -56,7 +57,7 @@ public sealed class AppState
         string.IsNullOrWhiteSpace(Settings.VoiceModelDir) ? null : Settings.VoiceModelDir);
 
     /// <summary>判读（按设置选择本地模型；引擎懒加载，进程内单实例）。</summary>
-    public JudgeService Judge { get; }
+    public JudgeEngine Judge { get; }
 
     /// <summary>判读管线：依赖全部走 port，装配在本组合根。</summary>
     public AnalysisPipeline Pipeline { get; }

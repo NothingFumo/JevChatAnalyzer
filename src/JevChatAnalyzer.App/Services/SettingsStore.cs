@@ -1,10 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using JevChatAnalyzer.Core.Judge;
 
 namespace JevChatAnalyzer.App.Services;
 
 /// <summary>应用设置（非敏感部分，明文 JSON；密钥在 KeyVault/DPAPI）。</summary>
-public sealed class AppSettings
+public sealed class AppSettings : IJudgeSettings
 {
     /// <summary>语音模型目录（空 = 文档\JevChatAnalyzer\models\sensevoice）。</summary>
     public string VoiceModelDir { get; set; } = "";
