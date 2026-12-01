@@ -56,3 +56,10 @@
   若目录里已有 ONNX 四件套则优先 ONNX。
 - Catalog 文件清单含 `config.json`、`model.safetensors`、`tokenizer/`、`rl_agent_config.json`、`encoder/config.json`。
 - 实测 English：下载 842MB 权重 → TorchSharp 加载 → 英文判读正常。
+
+## 七模型可用性（2026-12-01）
+
+- Laya multilingual：ONNX/Torch 均实测（七题一致）。
+- Laya English：ONNX 七题 + 原始权重 Torch 加载实测。
+- Laya typed-decisions：ONNX 一题 + 原始权重 Torch 加载实测。
+- Catalog 的原始权重清单已补 `config.json`（NLaya 加载必需），下载 6/6 就绪。
