@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using JevChatAnalyzer.Core.Messages;
 using NLaya;
+using NLaya.Onnx;
 using NLaya.TorchSharp;
 
 namespace JevChatAnalyzer.Core.Judge.Laya;
@@ -25,7 +26,7 @@ internal interface IAnswerSource : IAsyncDisposable
 ///     进程内 laya 引擎 adapter：懒加载 LayaAgent（约 1-2 秒），失败不缓存（下次判读重试），
 ///     推理串行化并在线程池执行（不阻塞 UI）。
 /// </summary>
-internal sealed class LayaAnswerSource(LayaModel model) : IAnswerSource
+internal sealed class LayaAnswerSource(LayaModel model, bool useOnnx = false) : IAnswerSource
 {
     private const string DefaultModelId = "laya-multilingual";
 
@@ -89,7 +90,8 @@ internal sealed class LayaAnswerSource(LayaModel model) : IAnswerSource
         Task<LayaAgent> task;
         lock (_lock)
         {
-            task = _loading ??= NLaya.Laya.LoadAsync(model.Directory, o => o.UseTorchSharp());
+            task = _loading ??= NLaya.Laya.LoadAsync(model.Directory,
+                useOnnx ? o => o.UseOnnx(model.Directory) : o => o.UseTorchSharp());
         }
 
         return AwaitAsync(task, ct);

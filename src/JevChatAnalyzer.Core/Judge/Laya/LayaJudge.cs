@@ -14,6 +14,8 @@ public sealed class LayaJudge : IJudgeRuntime
 {
     private readonly IAnswerSource _source;
 
+    private readonly string? _modelId;
+
     public LayaJudge() : this(new LayaModel())
     {
     }
@@ -22,16 +24,23 @@ public sealed class LayaJudge : IJudgeRuntime
     {
     }
 
-    internal LayaJudge(LayaModel model, IAnswerSource source)
+    /// <summary>ONNX 目录（encoder.onnx + head.onnx + tokenizer.json + rl_agent_config.json）。</summary>
+    public LayaJudge(LayaModel model, bool useOnnx, string? modelId = null)
+        : this(model, new LayaAnswerSource(model, useOnnx), modelId)
+    {
+    }
+
+    internal LayaJudge(LayaModel model, IAnswerSource source, string? modelId = null)
     {
         Model = model;
         _source = source;
+        _modelId = modelId;
     }
 
     /// <summary>模型（下载与就绪状态）。</summary>
     public LayaModel Model { get; }
 
-    public string ModelId => _source.ModelId;
+    public string ModelId => _modelId ?? _source.ModelId;
 
     public async ValueTask DisposeAsync()
     {

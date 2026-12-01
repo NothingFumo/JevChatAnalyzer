@@ -2,6 +2,7 @@ using JevChatAnalyzer.Core.Draft;
 using JevChatAnalyzer.Core.Judge;
 using JevChatAnalyzer.Core.Judge.ChineseDecision;
 using JevChatAnalyzer.Core.Judge.Laya;
+using JevChatAnalyzer.Core.Judge.Skejja;
 using JevChatAnalyzer.Core.Messages;
 using JevChatAnalyzer.Core.Net;
 
@@ -27,7 +28,8 @@ public sealed class JudgeService : IAsyncDisposable
 
     /// <summary>已接入运行时的模型（其余目录项待 ONNX/Skejja 适配器）。</summary>
     public static IReadOnlyList<JudgeModelSpec> SupportedModels { get; } = JudgeModelCatalog.All
-        .Where(s => s.Id is JudgeModelCatalog.LayaMultilingualId or JudgeModelCatalog.Decision08BId
+        .Where(s => s.Id is JudgeModelCatalog.LayaMultilingualId or JudgeModelCatalog.LayaEnglishId
+            or JudgeModelCatalog.LayaTypedId or JudgeModelCatalog.SkejjaId or JudgeModelCatalog.Decision08BId
             or JudgeModelCatalog.Decision2BId or JudgeModelCatalog.Decision4BId)
         .ToList();
 
@@ -72,8 +74,8 @@ public sealed class JudgeService : IAsyncDisposable
         {
             var spec = JudgeModelCatalog.Get(SelectedModelId);
             if (!SupportedModels.Contains(spec)) return;
-            if (spec.Id == JudgeModelCatalog.LayaMultilingualId && !new LayaModel().Status().Ready) return;
-            if (spec.Runtime == JudgeRuntimeKind.LlamaCpp && !Installer.IsReady(spec)) return;
+            var (present, total, _) = Status(spec.Id);
+            if (total == 0 || present < total) return;
             await Task.Run(() => GetRuntimeAsync(ct), ct).ConfigureAwait(false);
         }
         catch
@@ -93,6 +95,11 @@ public sealed class JudgeService : IAsyncDisposable
             return;
         }
 
+        if (spec.Id is JudgeModelCatalog.LayaEnglishId or JudgeModelCatalog.LayaTypedId)
+            throw new JudgeException(
+                $"「{spec.DisplayName}」的 ONNX 产物尚未托管到下载源，请手动把 encoder.onnx、head.onnx、" +
+                $"tokenizer.json、rl_agent_config.json 放入 {Installer.DirectoryOf(spec)}。");
+
         if (spec.Runtime != JudgeRuntimeKind.LlamaCpp)
             throw new JudgeException($"「{spec.DisplayName}」的下载源尚未接入。");
 
@@ -109,6 +116,9 @@ public sealed class JudgeService : IAsyncDisposable
             var status = new LayaModel(dir).Status();
             return (status.Present, status.Total, dir);
         }
+
+        if (spec.Id is JudgeModelCatalog.LayaEnglishId or JudgeModelCatalog.LayaTypedId)
+            return LayaOnnxStatus(spec, Installer);
 
         var (present, total) = Installer.Status(spec);
         return (present, total, Installer.DirectoryOf(spec));
@@ -154,6 +164,30 @@ public sealed class JudgeService : IAsyncDisposable
             return () => new LayaJudge();
         }
 
+        if (spec.Id is JudgeModelCatalog.LayaEnglishId or JudgeModelCatalog.LayaTypedId)
+        {
+            var (onnxPresent, onnxTotal, onnxDir) = LayaOnnxStatus(spec, Installer);
+            if (onnxPresent < onnxTotal)
+                throw new JudgeException(
+                    $"「{spec.DisplayName}」的 ONNX 文件未就绪（{onnxPresent}/{onnxTotal}）：请把 encoder.onnx、head.onnx、" +
+                    $"tokenizer.json、rl_agent_config.json 放入 {onnxDir}。");
+            return () => new LayaJudge(new LayaModel(onnxDir), useOnnx: true, modelId: spec.Id);
+        }
+
+        if (spec.Id == JudgeModelCatalog.SkejjaId)
+        {
+            if (!Installer.IsReady(spec))
+            {
+                var (present, total) = Installer.Status(spec);
+                throw new JudgeException(
+                    $"「{spec.DisplayName}」未下载完整（{present}/{total} 文件），请先在设置中下载。");
+            }
+
+            var skejjaThreads = Math.Clamp(_settings().JudgeThreads, 1, 32);
+            var skejjaDir = Installer.DirectoryOf(spec);
+            return () => new SkejjaRuntime(spec.Id, skejjaDir, skejjaThreads);
+        }
+
         if (spec.Runtime != JudgeRuntimeKind.LlamaCpp)
             throw new JudgeException($"「{spec.DisplayName}」的本地运行时尚未接入。");
 
@@ -167,6 +201,17 @@ public sealed class JudgeService : IAsyncDisposable
         var dir = Installer.DirectoryOf(spec);
         var threads = Math.Clamp(_settings().JudgeThreads, 1, 32);
         return () => new ChineseDecisionRuntime(spec.Id, dir, threads);
+    }
+
+    private static readonly string[] LayaOnnxFiles =
+        ["encoder.onnx", "head.onnx", "tokenizer.json", "rl_agent_config.json"];
+
+    private static (int Present, int Total, string Directory) LayaOnnxStatus(
+        JudgeModelSpec spec, JudgeModelInstaller installer)
+    {
+        var dir = installer.DirectoryOf(spec);
+        var present = LayaOnnxFiles.Count(f => File.Exists(Path.Combine(dir, f)));
+        return (present, LayaOnnxFiles.Length, dir);
     }
 
     private ModelMirror Mirror()

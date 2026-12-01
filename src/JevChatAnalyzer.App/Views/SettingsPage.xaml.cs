@@ -379,12 +379,16 @@ public sealed partial class SettingsPage : Page
             FontSize = 13
         });
 
+        var manualOnnx = spec.Id is JudgeModelCatalog.LayaEnglishId or JudgeModelCatalog.LayaTypedId;
         var action = new Button
         {
-            Content = !supported ? "暂未接入" : ready ? "使用此模型" : "下载并使用",
+            Content = !supported ? "暂未接入"
+                : ready ? "使用此模型"
+                : manualOnnx ? "需手动放置 ONNX"
+                : "下载并使用",
             Height = 32,
             Tag = spec.Id,
-            IsEnabled = supported,
+            IsEnabled = supported && !(manualOnnx && !ready),
             HorizontalAlignment = HorizontalAlignment.Left
         };
         action.Click += JudgeCardAction_Click;

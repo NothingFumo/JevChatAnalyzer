@@ -33,6 +33,22 @@ public class JudgeModelCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Installer_解包后展平单层目录()
+    {
+        var root = Path.Combine(_dir, "skejja");
+        var inner = Path.Combine(root, "skejja-edge32k-ft6_onnx-int8");
+        Directory.CreateDirectory(inner);
+        File.WriteAllText(Path.Combine(inner, "model.onnx"), "x");
+        File.WriteAllText(Path.Combine(inner, "tokenizer.json"), "x");
+
+        JudgeModelInstaller.FlattenSingleDirectory(root);
+
+        Assert.True(File.Exists(Path.Combine(root, "model.onnx")));
+        Assert.True(File.Exists(Path.Combine(root, "tokenizer.json")));
+        Assert.False(Directory.Exists(inner));
+    }
+
+    [Fact]
     public void Installer_按文件清单判定就绪()
     {
         var spec = new JudgeModelSpec("m", "模型", "", 2, JudgeRuntimeKind.Onnx, [], "repo", null,

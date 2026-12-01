@@ -24,3 +24,10 @@
   - typed-decisions：encoder 1.5 GB + head 102 MB + tokenizer 3.5 MB
 - NLaya.Onnx 与 TorchSharp 单例对照：choice `refund` 概率 0.997 vs 0.997。
 - 待办：将导出物托管到可下载仓库（HF/GitHub Release），再把 `JudgeModelCatalog` 的 Laya 文件清单填上。
+
+## 运行时接入（2026-12-01）
+
+- Core 引用 `NLaya.Onnx 1.0.0`；`LayaJudge(model, useOnnx: true, modelId)` 走 `o.UseOnnx(model.Directory)`。
+- `JudgeService` 增加 Laya English / typed-decisions 分支：检查 `encoder.onnx`、`head.onnx`、`tokenizer.json`、`rl_agent_config.json` 四个文件后加载。
+- 目录：`文档\JevChatAnalyzer\models\judge\laya-english` / `laya-typed-decisions`。
+- 下载仍未托管；卡片显示“需手动放置 ONNX”（未就绪时禁用）。

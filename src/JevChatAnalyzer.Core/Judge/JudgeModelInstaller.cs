@@ -53,6 +53,7 @@ public sealed class JudgeModelInstaller
                     .ConfigureAwait(false);
             ExtractArchive(archivePath, dir);
             TryDelete(archivePath);
+            FlattenSingleDirectory(dir);
             return;
         }
 
@@ -114,6 +115,19 @@ public sealed class JudgeModelInstaller
             ModelMirror.ModelScope => modelScope is { } ms ? [ms] : [official, hfMirror],
             _ => [official, hfMirror]
         };
+    }
+
+    /// <summary>tar.gz 常带一个顶层目录（如 skejja-edge32k-ft6_onnx-int8/）；解包后展平，运行时不猜路径。</summary>
+    internal static void FlattenSingleDirectory(string dir)
+    {
+        var dirs = Directory.GetDirectories(dir);
+        if (dirs.Length != 1 || Directory.GetFiles(dir).Length != 0) return;
+        var inner = dirs[0];
+        foreach (var file in Directory.GetFiles(inner))
+            File.Move(file, Path.Combine(dir, Path.GetFileName(file)));
+        foreach (var sub in Directory.GetDirectories(inner))
+            Directory.Move(sub, Path.Combine(dir, Path.GetFileName(sub)));
+        Directory.Delete(inner);
     }
 
     private static void ExtractArchive(string archivePath, string dir)
