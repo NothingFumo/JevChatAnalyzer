@@ -219,6 +219,19 @@ public class JudgeTests : IDisposable
     }
 
     [Fact]
+    public void Summarize_风险为是时摘要前置风险提示()
+    {
+        var answers = new Dictionary<string, JudgeAnswer>
+        {
+            [JudgeProtocol.RiskId] = new("noul", "是", 0.9, 0.9),
+            [JudgeProtocol.IntentId] = new("choice", "share_daily", 0, 0.8,
+                new Dictionary<string, double> { ["share_daily"] = 0.8 })
+        };
+
+        Assert.StartsWith("存在钱财、验证码或隐私风险", JudgeProtocol.Summarize(answers));
+    }
+
+    [Fact]
     public void Summarize_缺题不抛_空答案给空串()
     {
         Assert.Equal("", JudgeProtocol.Summarize(new Dictionary<string, JudgeAnswer>()));

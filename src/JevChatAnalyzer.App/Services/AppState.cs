@@ -28,10 +28,11 @@ public sealed class AppState
         {
             Settings.MonitorAll = true;
         }
+        Judge = new JudgeService(() => Settings);
         Pipeline = new AnalysisPipeline(
             new ConnectedChatReader(this),
             new ConnectedVoiceTranscriber(this),
-            new LayaConversationJudge(Judge),
+            new JudgeServiceConversationJudge(Judge),
             new LedgerAnalysisSink(this),
             SnapshotSettings);
         Flow = new MessageFlow(this, Pipeline);
@@ -54,8 +55,8 @@ public sealed class AppState
     public VoiceTranscriber Transcriber => _transcriber ??= new VoiceTranscriber(
         string.IsNullOrWhiteSpace(Settings.VoiceModelDir) ? null : Settings.VoiceModelDir);
 
-    /// <summary>判读（本地 laya，唯一来源；引擎懒加载，进程内单实例）。</summary>
-    public LayaJudge Judge { get; } = new();
+    /// <summary>判读（按设置选择本地模型；引擎懒加载，进程内单实例）。</summary>
+    public JudgeService Judge { get; }
 
     /// <summary>判读管线：依赖全部走 port，装配在本组合根。</summary>
     public AnalysisPipeline Pipeline { get; }

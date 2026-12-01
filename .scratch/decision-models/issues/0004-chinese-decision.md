@@ -42,3 +42,11 @@ Qwen3.5 支持与末位 A–Z logits 依赖 llama.cpp 绑定版本；先做 0.8B
 | frustration | 0.0084 / 0.6081 / 0.3835 | 0.0087 / 0.6067 / 0.3847 |
 
 差异 < 0.01，与官方注明的 CPU/线程差异同量级，提示、分词、温度、logits 链路已对齐。
+
+## 接入判读服务
+
+- 新增 `ChineseDecisionRuntime : IJudgeRuntime`：七题逐题前向、答案映射（choice/score/noul）、候选回复重排；风险题与关键词规则取更高风险。
+- `JudgeService`：按 `Settings.JudgeModelId` 选择模型，懒加载 + 热切换；`LayaJudge` 与 Chinese Decision 共用同一管理接口。
+- 设置页改为 Win10 Fluent 卡片：下载源（官方/HF-Mirror）、模型卡片（大小/CPU/就绪状态/标签）、下载并使用、CPU 线程数。
+- 启动预热当前模型；`ToVerdict` 支持 backend 标记（chinese-decision）。
+- 首次实测七题判读约 5 秒（0.8B，Q8_0，CPU 8 线程），风险题输出“是”。

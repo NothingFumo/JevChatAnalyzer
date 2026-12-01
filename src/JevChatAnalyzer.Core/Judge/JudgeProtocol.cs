@@ -237,7 +237,8 @@ public static class JudgeProtocol
     }
 
     /// <summary>答案 → 判读结论（含一句话摘要）。缺题的答案直接略过。</summary>
-    public static JudgeVerdict ToVerdict(IReadOnlyDictionary<string, JudgeAnswer> answers, string model)
+    public static JudgeVerdict ToVerdict(IReadOnlyDictionary<string, JudgeAnswer> answers, string model,
+        string backend = "laya")
     {
         var kept = new Dictionary<string, JudgeAnswer>();
         foreach (var spec in Specs)
@@ -246,7 +247,7 @@ public static class JudgeProtocol
 
         return new JudgeVerdict
         {
-            BackendName = "laya",
+            BackendName = backend,
             Model = model,
             JudgedAt = DateTimeOffset.Now,
             Answers = kept,
@@ -258,6 +259,10 @@ public static class JudgeProtocol
     public static string Summarize(IReadOnlyDictionary<string, JudgeAnswer> answers)
     {
         var parts = new List<string>();
+        if (answers.TryGetValue(RiskId, out var risk)
+            && (string.Equals(risk.Label, "是", StringComparison.Ordinal) || risk.Value >= 0.5))
+            parts.Add("存在钱财、验证码或隐私风险");
+
         if (answers.TryGetValue(IntentId, out var intent) && intent.Label is { } label)
         {
             var spec = Specs.First(s => s.Id == IntentId);

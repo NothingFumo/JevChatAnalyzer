@@ -26,6 +26,7 @@ public sealed class ChineseDecisionModel : IDisposable
     private readonly ModelParams _parameters;
     private readonly LLamaWeights _weights;
     private readonly ChineseDecisionTokenizer _tokenizer;
+    private LLamaContext? _context;
     private readonly double _temperature;
 
     public ChineseDecisionModel(string modelDirectory, int threads = 8)
@@ -104,7 +105,10 @@ public sealed class ChineseDecisionModel : IDisposable
     {
         lock (_gate)
         {
-            using var context = _weights.CreateContext(_parameters);
+            // 复用同一个 context：每题前清空 KV 与 Qwen3.5 的循环状态（等价官方 llm.reset()）。
+            // 每题新建 context 会重复预留数百 MB 计算缓冲，七题判读会多花数秒。
+            var context = _context ??= _weights.CreateContext(_parameters);
+            context.NativeHandle.MemoryClear(true);
             var tokens = _tokenizer.Encode(prompt).Select(v => (LLamaToken)v).ToArray();
             if (tokens.Length >= _parameters.ContextSize)
                 throw new InvalidOperationException("输入超过上下文长度（4096 tokens）");
@@ -145,6 +149,7 @@ public sealed class ChineseDecisionModel : IDisposable
 
     public void Dispose()
     {
+        _context?.Dispose();
         _weights.Dispose();
     }
 }

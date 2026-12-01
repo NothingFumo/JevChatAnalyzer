@@ -10,7 +10,7 @@ namespace JevChatAnalyzer.Core.Judge.Laya;
 ///     interface 三件事：判读一条待分析消息、候选回复重排序、模型状态；外加预热与释放。
 ///     引擎加载、题目构建、答案映射、摘要全部藏在 implementation 里。
 /// </summary>
-public sealed class LayaJudge : IAsyncDisposable
+public sealed class LayaJudge : IJudgeRuntime
 {
     private readonly IAnswerSource _source;
 
@@ -30,6 +30,8 @@ public sealed class LayaJudge : IAsyncDisposable
 
     /// <summary>模型（下载与就绪状态）。</summary>
     public LayaModel Model { get; }
+
+    public string ModelId => _source.ModelId;
 
     public async ValueTask DisposeAsync()
     {

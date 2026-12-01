@@ -36,6 +36,9 @@ public sealed class AppSettings
     /// <summary>模型下载源：auto / official / hf-mirror / modelscope。</summary>
     public string ModelMirror { get; set; } = "auto";
 
+    /// <summary>Chinese Decision（llama.cpp）的 CPU 线程数。</summary>
+    public int JudgeThreads { get; set; } = 8;
+
     /// <summary>起草（候选回复）开关与配置。</summary>
     public bool DraftEnabled { get; set; }
 

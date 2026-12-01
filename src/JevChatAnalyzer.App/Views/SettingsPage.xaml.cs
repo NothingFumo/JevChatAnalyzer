@@ -3,6 +3,7 @@ using Windows.Storage.Pickers;
 using Windows.System;
 using Windows.UI;
 using JevChatAnalyzer.App.Services;
+using JevChatAnalyzer.Core.Judge;
 using JevChatAnalyzer.Core.Keys;
 using JevChatAnalyzer.Core.Ledger;
 using JevChatAnalyzer.Core.Net;
@@ -18,7 +19,7 @@ namespace JevChatAnalyzer.App.Views;
 /// <summary>设置页：微信密钥 / 判读后端 / 本地引擎模型 / 语音转写 / 隐私与写回 / 关于。</summary>
 public sealed partial class SettingsPage : Page
 {
-    private CancellationTokenSource? _layaDownloadCts;
+    private CancellationTokenSource? _judgeDownloadCts;
     private CancellationTokenSource? _voiceDownloadCts;
     private bool _loadingSettings;
 
@@ -76,7 +77,11 @@ public sealed partial class SettingsPage : Page
         ElevateButton.Visibility = Elevation.IsElevated ? Visibility.Collapsed : Visibility.Visible;
 
         RefreshAccounts();
-        ShowModelStatus();
+        MirrorOfficial.IsChecked = s.ModelMirror != "hf-mirror";
+        MirrorHf.IsChecked = s.ModelMirror == "hf-mirror";
+        JudgeThreadsBox.Value = s.JudgeThreads;
+        BuildJudgeCards();
+        ShowJudgeStatus();
         var transcriber = AppState.Instance.Transcriber;
         AutoSaveHint.Text = "设置更改后会自动保存";
         VoiceDirHint.Visibility = Visibility.Collapsed;
@@ -299,13 +304,145 @@ public sealed partial class SettingsPage : Page
         return b ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    /// <summary>模型状态文案（实查文件，下载完成后立即反映）。</summary>
-    private void ShowModelStatus()
+    /// <summary>重建模型卡片（参考设置页的卡片式布局；状态实查文件）。</summary>
+    private void BuildJudgeCards()
     {
-        var status = AppState.Instance.Judge.Status();
-        LayaModelStatus.Text = status.Ready
-            ? $"模型已就绪（{status.Present}/{status.Total} 文件）：{status.Directory}——判读立即可用。"
-            : $"模型未下载完整（{status.Present}/{status.Total} 文件），点「下载模型」补齐缺失文件。";
+        JudgeCards.Children.Clear();
+        JudgeCards.RowDefinitions.Clear();
+        var models = JudgeModelCatalog.All;
+        for (var i = 0; i < models.Count; i++)
+        {
+            var row = i / 2;
+            var col = i % 2;
+            if (col == 0) JudgeCards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var card = CreateJudgeCard(models[i]);
+            Grid.SetRow(card, row);
+            Grid.SetColumn(card, col);
+            JudgeCards.Children.Add(card);
+        }
+    }
+
+    private Border CreateJudgeCard(JudgeModelSpec spec)
+    {
+        var state = AppState.Instance;
+        var selected = string.Equals(state.Settings.JudgeModelId, spec.Id, StringComparison.Ordinal);
+        var supported = JudgeService.SupportedModels.Contains(spec);
+        var (present, total, _) = state.Judge.Status(spec.Id);
+        var ready = total > 0 && present == total;
+
+        var radio = new RadioButton
+        {
+            GroupName = "judge-model",
+            IsChecked = selected,
+            Tag = spec.Id,
+            VerticalAlignment = VerticalAlignment.Top,
+            Width = 32,
+            MinWidth = 0,
+            Padding = new Thickness(0)
+        };
+        radio.Checked += (_, _) =>
+        {
+            if (radio.IsChecked == true) SelectJudgeModel(spec.Id);
+        };
+
+        var title = new StackPanel { Spacing = 4 };
+        title.Children.Add(new TextBlock
+        {
+            Text = spec.DisplayName,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap
+        });
+        var tagRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        foreach (var tag in spec.Tags.Take(2))
+            tagRow.Children.Add(CreateChip(tag));
+        title.Children.Add(tagRow);
+
+        var header = new Grid { ColumnSpacing = 8 };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.Children.Add(radio);
+        Grid.SetColumn(radio, 0);
+        header.Children.Add(title);
+        Grid.SetColumn(title, 1);
+
+        var stack = new StackPanel { Spacing = 6 };
+        stack.Children.Add(header);
+        stack.Children.Add(new TextBlock
+        {
+            Text = $"约 {FormatSize(spec.ApproxBytes)} · CPU · {(ready ? "已下载" : "未下载")}",
+            Style = (Style)Resources["JudgeMetaText"]
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = spec.Description,
+            Style = (Style)Resources["JudgeMetaText"],
+            FontSize = 13
+        });
+
+        var action = new Button
+        {
+            Content = !supported ? "暂未接入" : ready ? "使用此模型" : "下载并使用",
+            Height = 32,
+            Tag = spec.Id,
+            IsEnabled = supported,
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        action.Click += JudgeCardAction_Click;
+        stack.Children.Add(action);
+
+        return new Border
+        {
+            Style = (Style)Resources[selected ? "JudgeCardSelected" : "JudgeCard"],
+            Child = stack
+        };
+    }
+
+    private Border CreateChip(string text)
+    {
+        return new Border
+        {
+            Style = (Style)Resources["JudgeChip"],
+            Child = new TextBlock { Text = text, FontSize = 11 }
+        };
+    }
+
+    private void SelectJudgeModel(string id)
+    {
+        if (_loadingSettings) return;
+        var settings = AppState.Instance.Settings;
+        if (string.Equals(settings.JudgeModelId, id, StringComparison.Ordinal)) return;
+        settings.JudgeModelId = id;
+        AppState.Instance.SaveSettings();
+        ShowJudgeStatus();
+    }
+
+    /// <summary>当前模型与加载状态（判读在首次请求或「使用此模型」时加载）。</summary>
+    private void ShowJudgeStatus()
+    {
+        var state = AppState.Instance;
+        var spec = JudgeModelCatalog.Get(state.Settings.JudgeModelId);
+        var (present, total, _) = state.Judge.Status(spec.Id);
+        var loaded = state.Judge.Current?.ModelId;
+        JudgeModelStatus.Text = string.Equals(loaded, spec.Id, StringComparison.Ordinal)
+            ? $"当前模型：{spec.DisplayName}（已加载）"
+            : present == total && total > 0
+                ? $"当前模型：{spec.DisplayName}（已就绪，判读时加载）"
+                : $"当前模型：{spec.DisplayName}（未下载完整 {present}/{total}）";
+    }
+
+    private void Mirror_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings) return;
+        var settings = AppState.Instance.Settings;
+        settings.ModelMirror = MirrorHf.IsChecked == true ? "hf-mirror" : "official";
+        AppState.Instance.SaveSettings();
+    }
+
+    private void JudgeThreads_Changed(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    {
+        if (_loadingSettings || double.IsNaN(args.NewValue)) return;
+        AppState.Instance.Settings.JudgeThreads = (int)args.NewValue;
+        AppState.Instance.SaveSettings();
     }
 
     // —— 密钥 ——
@@ -368,53 +505,82 @@ public sealed partial class SettingsPage : Page
         KeyStatus.Text = $"已保存 {wxId} 的手动密钥。";
     }
 
-    // —— 本地 laya ——
+    // —— 本地判读模型 ——
 
-    private async void DownloadLaya_Click(object sender, RoutedEventArgs e)
+    private async void JudgeCardAction_Click(object sender, RoutedEventArgs e)
     {
-        // 模型下载经 Core 的 LayaModel；下载完成后状态立即反映（引擎失败不缓存，首次判读会重试）
-        LayaModelStatus.Text = "正在从 HuggingFace 下载 laya-multilingual 权重（约 700MB）…";
-        DownloadLayaButton.IsEnabled = false;
-        CancelLayaButton.IsEnabled = true;
-        _layaDownloadCts = new CancellationTokenSource();
+        if (sender is not Button { Tag: string id }) return;
+        var spec = JudgeModelCatalog.Get(id);
+        if (!JudgeService.SupportedModels.Contains(spec)) return;
+
+        var (present, total, _) = AppState.Instance.Judge.Status(id);
+        if (present < total && !await DownloadJudgeAsync(id)) return;
+        await SwitchJudgeAsync(id);
+    }
+
+    private async Task<bool> DownloadJudgeAsync(string id)
+    {
+        if (_judgeDownloadCts is not null) return false;
+        var spec = JudgeModelCatalog.Get(id);
+        JudgeModelStatus.Text = $"正在下载「{spec.DisplayName}」（约 {FormatSize(spec.ApproxBytes)}）…";
+        CancelJudgeButton.IsEnabled = true;
+        _judgeDownloadCts = new CancellationTokenSource();
         try
         {
             var progress = new Progress<DownloadProgress>(p =>
             {
-                if (p.Percent is { } pct) LayaProgress.Value = pct;
-                LayaModelStatus.Text = $"{p.FileName}: {p.BytesReceived / 1024 / 1024}MB" +
-                                       (p.TotalBytes is { } t ? $" / {t / 1024 / 1024}MB" : "") +
-                                       (p.SpeedBytesPerSecond is { } sp && sp > 0 ? $"（{FormatSize(sp)}/s）" : "");
+                if (p.Percent is { } pct) JudgeProgress.Value = pct;
+                JudgeModelStatus.Text = $"{p.FileName}: {p.BytesReceived / 1024 / 1024}MB" +
+                                        (p.TotalBytes is { } t ? $" / {t / 1024 / 1024}MB" : "") +
+                                        (p.SpeedBytesPerSecond is { } sp && sp > 0 ? $"（{FormatSize(sp)}/s）" : "");
             });
-            await AppState.Instance.Judge.Model.EnsureAsync(progress, _layaDownloadCts.Token);
-            RefreshAccounts();
-            ShowModelStatus();
+            await AppState.Instance.Judge.DownloadAsync(id, progress, _judgeDownloadCts.Token);
+            BuildJudgeCards();
+            return true;
         }
         catch (OperationCanceledException)
         {
-            LayaModelStatus.Text = "已取消。";
+            JudgeModelStatus.Text = "已取消。";
+            return false;
         }
         catch (Exception ex)
         {
-            LayaModelStatus.Text = $"下载失败：{ex.Message}";
+            JudgeModelStatus.Text = $"下载失败：{ex.Message}";
+            return false;
         }
         finally
         {
-            DownloadLayaButton.IsEnabled = true;
-            CancelLayaButton.IsEnabled = false;
+            CancelJudgeButton.IsEnabled = false;
+            _judgeDownloadCts.Dispose();
+            _judgeDownloadCts = null;
         }
+    }
+
+    private async Task SwitchJudgeAsync(string id)
+    {
+        var spec = JudgeModelCatalog.Get(id);
+        JudgeModelStatus.Text = $"正在加载「{spec.DisplayName}」…";
+        try
+        {
+            await AppState.Instance.Judge.SwitchToAsync(id);
+            AppState.Instance.SaveSettings();
+            BuildJudgeCards();
+            ShowJudgeStatus();
+        }
+        catch (Exception ex)
+        {
+            JudgeModelStatus.Text = $"切换失败：{ex.Message}";
+        }
+    }
+
+    private void CancelJudge_Click(object sender, RoutedEventArgs e)
+    {
+        _judgeDownloadCts?.Cancel();
     }
 
     private async void OpenVoiceModelDir_Click(object sender, RoutedEventArgs e)
     {
         var dir = Path.GetDirectoryName(AppState.Instance.Transcriber.ModelFiles.ModelPath)!;
-        Directory.CreateDirectory(dir);
-        await Launcher.LaunchFolderPathAsync(dir);
-    }
-
-    private async void OpenLayaModelDir_Click(object sender, RoutedEventArgs e)
-    {
-        var dir = AppState.Instance.Judge.Model.Directory;
         Directory.CreateDirectory(dir);
         await Launcher.LaunchFolderPathAsync(dir);
     }
@@ -428,11 +594,6 @@ public sealed partial class SettingsPage : Page
             >= 1024 => $"{bytes / 1024:0}KB",
             _ => $"{bytes:0}B"
         };
-    }
-
-    private void CancelLaya_Click(object sender, RoutedEventArgs e)
-    {
-        _layaDownloadCts?.Cancel();
     }
 
     private async void DownloadVoice_Click(object sender, RoutedEventArgs e)

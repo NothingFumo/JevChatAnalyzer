@@ -1,8 +1,34 @@
 <Page
     x:Class="JevChatAnalyzer.App.Views.SettingsPage"
-    NavigationCacheMode="Required"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Page.Resources>
+        <!--  Win10 Fluent 卡片：主题字典里的卡片底色/描边，跟随浅色/深色主题  -->
+        <Style x:Key="JudgeCard" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+        <Style x:Key="JudgeCardSelected" TargetType="Border" BasedOn="{StaticResource JudgeCard}">
+            <Setter Property="BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="Padding" Value="15" />
+        </Style>
+        <Style x:Key="JudgeMetaText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="JudgeChip" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource SystemFillColorAttentionBackgroundBrush}" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Page.Resources>
 
     <Grid Padding="12">
         <Grid.ColumnDefinitions>
@@ -24,7 +50,7 @@
             </ListViewItem>
             <ListViewItem Tag="models">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="&#xE8D6;" FontSize="16" /><TextBlock Text="本地 laya 判读" />
+                    <FontIcon Glyph="&#xE8D6;" FontSize="16" /><TextBlock Text="本地判读模型" />
                 </StackPanel>
             </ListViewItem>
             <ListViewItem Tag="voice">
@@ -163,19 +189,40 @@
 
                 <!--  本地引擎模型  -->
                 <StackPanel x:Name="PaneModels" Spacing="12" Visibility="Collapsed">
-                    <TextBlock FontSize="20" FontWeight="SemiBold">本地 laya 判读</TextBlock>
+                    <TextBlock FontSize="20" FontWeight="SemiBold">本地判读模型</TextBlock>
                     <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               Text="判读只走本机进程内的 laya-multilingual（mmBERT-base，约 700MB，从 HuggingFace convaiinnovations/laya-multilingual 下载 PyTorch 权重，经 NLaya/TorchSharp 推理）：离线可用、不生成文本、消息不出本机。" />
+                               Text="判读只在本机进程内完成：消息不出本机、不生成文本，每题直接读候选项的概率。Chinese Decision 用 llama.cpp 加载 GGUF（CPU），laya 用 NLaya/TorchSharp。" />
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="模型下载源" FontWeight="SemiBold" />
+                            <TextBlock Text="仅影响新发起的下载；连接超时可切换后重试。" FontSize="12"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <RadioButton x:Name="MirrorOfficial" Content="官方（Hugging Face）" GroupName="mirror"
+                                         Checked="Mirror_Changed" />
+                            <RadioButton x:Name="MirrorHf" Content="国内镜像（HF-Mirror）" GroupName="mirror"
+                                         Checked="Mirror_Changed" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid x:Name="JudgeCards" ColumnSpacing="12" RowSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                    </Grid>
+                    <NumberBox x:Name="JudgeThreadsBox" Header="CPU 线程数（Chinese Decision）"
+                               Minimum="1" Maximum="32" SmallChange="1" ValueChanged="JudgeThreads_Changed" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Padding="12,0" x:Name="DownloadLayaButton" Height="32" Click="DownloadLaya_Click">下载模型</Button>
-                        <Button Padding="12,0" x:Name="CancelLayaButton" Height="32" Click="CancelLaya_Click"
-                                IsEnabled="False">
-                            取消
-                        </Button>
-                        <Button Padding="12,0" Click="OpenLayaModelDir_Click" Height="32">打开模型目录</Button>
+                        <ProgressBar x:Name="JudgeProgress" Width="240" Maximum="100" VerticalAlignment="Center" />
+                        <Button x:Name="CancelJudgeButton" Content="取消下载" Height="32" IsEnabled="False"
+                                Click="CancelJudge_Click" />
                     </StackPanel>
-                    <ProgressBar x:Name="LayaProgress" Maximum="100" Value="0" />
-                    <TextBlock x:Name="LayaModelStatus" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    <TextBlock x:Name="JudgeModelStatus" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                TextWrapping="Wrap" />
                 </StackPanel>
 
