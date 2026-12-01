@@ -24,12 +24,23 @@ public sealed partial class SettingsPage : Page
     private readonly Dictionary<string, string> _judgeErrors = new();
     private CancellationTokenSource? _voiceDownloadCts;
     private bool _loadingSettings;
+    private int _judgeColumns = 2;
 
     public SettingsPage()
     {
         InitializeComponent();
         LoadSettings();
-        AppState.Instance.ConnectionChanged += () => DispatcherQueue.TryEnqueue(RefreshAccounts);
+        AppState.Instance.ConnectionChanged += OnConnectionChanged;
+        JudgeCards.SizeChanged += (_, e) => UpdateJudgeColumns(e.NewSize.Width);
+    }
+
+    private void OnConnectionChanged() => DispatcherQueue.TryEnqueue(RefreshAccounts);
+
+    /// <summary>设置页不做导航缓存，离开时退订，避免每次进入都留一个旧页面实例。</summary>
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        AppState.Instance.ConnectionChanged -= OnConnectionChanged;
+        base.OnNavigatedFrom(e);
     }
 
     /// <summary>页面已开启导航缓存（订阅只注册一次），每次进入时刷新一次可见状态。</summary>
@@ -313,18 +324,29 @@ public sealed partial class SettingsPage : Page
         JudgeCards.Children.Clear();
         JudgeCards.RowDefinitions.Clear();
         var models = JudgeModelCatalog.All;
+        var columns = _judgeColumns;
         for (var i = 0; i < models.Count; i++)
         {
-            var row = i / 2;
-            var col = i % 2;
+            var row = i / columns;
+            var col = i % columns;
             if (col == 0) JudgeCards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var card = CreateJudgeCard(models[i]);
             Grid.SetRow(card, row);
             Grid.SetColumn(card, col);
+            Grid.SetColumnSpan(card, columns == 1 ? 2 : 1);
             JudgeCards.Children.Add(card);
         }
 
         JudgeTotalUsage.Text = $"本地模型占用：{FormatSize(AppState.Instance.Judge.TotalSize())}";
+    }
+
+    /// <summary>窄窗口下两列卡片会互相挤压，按可用宽度切成一列。</summary>
+    private void UpdateJudgeColumns(double width)
+    {
+        var columns = width > 0 && width < 700 ? 1 : 2;
+        if (columns == _judgeColumns) return;
+        _judgeColumns = columns;
+        BuildJudgeCards();
     }
 
     private Border CreateJudgeCard(JudgeModelSpec spec)
@@ -865,7 +887,7 @@ public sealed partial class SettingsPage : Page
             DisplayName = name;
             DataPath = path;
             IsCurrent = isCurrent;
-            AvatarBrush = Palette[Math.Abs(wxId.GetHashCode()) % Palette.Length];
+            AvatarBrush = Palette[(wxId.GetHashCode() & int.MaxValue) % Palette.Length];
             if (avatarPath is not null && File.Exists(avatarPath)) AvatarImage = new BitmapImage(new Uri(avatarPath));
         }
 

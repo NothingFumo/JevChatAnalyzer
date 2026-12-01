@@ -126,7 +126,7 @@
                                                 VerticalAlignment="Center">
                                             <Grid>
                                                 <TextBlock Text="{Binding Initial}"
-                                                           Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" FontSize="14"
+                                                           Foreground="White" FontSize="14"
                                                            FontWeight="SemiBold" HorizontalAlignment="Center"
                                                            VerticalAlignment="Center" />
                                                 <Image Source="{Binding AvatarImage}" Stretch="UniformToFill"
@@ -175,15 +175,16 @@
                         <TextBox x:Name="ManualDbKey" PlaceholderText="48b985c8..." />
                     </StackPanel>
                     <StackPanel Spacing="4">
+                        <TextBlock Text="数据目录（可选，默认自动定位）" />
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBox x:Name="ManualDataPath" Header="数据目录（可选，默认自动定位）"
+                            <TextBox x:Name="ManualDataPath" AutomationProperties.Name="数据目录"
                                      PlaceholderText="C:\Users\你\Documents\xwechat_files\账号目录" />
                             <Button Padding="12,0" Grid.Column="1" Content="浏览…" Click="BrowseDataPath_Click"
-                                    Height="32"
+                                    Height="32" VerticalAlignment="Center"
                                     ToolTipService.ToolTip="选择该账号的微信数据目录" />
                         </Grid>
                     </StackPanel>

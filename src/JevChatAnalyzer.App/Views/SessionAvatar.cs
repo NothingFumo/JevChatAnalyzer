@@ -43,7 +43,7 @@ public sealed class SessionAvatar
     {
         var name = string.IsNullOrWhiteSpace(displayName) ? sessionId : displayName;
         var initial = name.Length > 0 ? name[..1] : "?";
-        var brush = Palette[Math.Abs(sessionId.GetHashCode()) % Palette.Length];
+        var brush = Palette[(sessionId.GetHashCode() & int.MaxValue) % Palette.Length];
 
         var path = AppState.Instance.Account?.Avatars.GetAvatarPath(sessionId);
         if (path is null) return new SessionAvatar(null, brush, initial);
