@@ -92,13 +92,13 @@ public sealed partial class SessionsPage : Page
         state.ConnectionChanged += () => DispatcherQueue.TryEnqueue(() =>
         {
             UpdateConnectionState();
-            if (state.IsConnected) RefreshSessions();
+            if (state.IsConnected) _ = RefreshSessionsAsync();
         });
         Loaded += (_, _) =>
         {
             UpdateConnectionState();
             if (!state.IsConnected) return;
-            RefreshSessions();
+            _ = RefreshSessionsAsync();
         };
     }
 
@@ -145,7 +145,7 @@ public sealed partial class SessionsPage : Page
         var message = await Task.Run(() => AppState.Instance.TryAutoConnect());
         SetStatus(message, AppState.Instance.IsConnected ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
         UpdateConnectionState();
-        if (AppState.Instance.IsConnected) RefreshSessions();
+        if (AppState.Instance.IsConnected) _ = RefreshSessionsAsync();
     }
 
     private void SetStatus(string message, InfoBarSeverity severity = InfoBarSeverity.Informational)
@@ -219,14 +219,20 @@ public sealed partial class SessionsPage : Page
     }
 
     /// <summary>页面已开启导航缓存（订阅只注册一次），每次进入时刷新会话与状态。</summary>
+    private bool _refreshingSessions;
+
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        RefreshSessions();
+        _ = RefreshSessionsAsync();
     }
 
-    private void RefreshSessions()
+    private async Task RefreshSessionsAsync()
     {
+        if (_refreshingSessions) return;
+        _refreshingSessions = true;
+        try
+        {
         var state = AppState.Instance;
         var chat = state.Account?.Chat;
         if (chat is null)
@@ -250,7 +256,9 @@ public sealed partial class SessionsPage : Page
             .ToHashSet(StringComparer.Ordinal);
         var whitelist = SessionWhitelist.Parse(state.Settings.MonitorSessions);
         // 只保留群聊与单聊：公众号/系统/未知类型不参与判读与监听
-        _sessions = chat.ListSessions()
+        SummaryText.Text = "正在读取会话…";
+        var sessions = await Task.Run(() => chat.ListSessions());
+        _sessions = sessions
             .Where(x => x.Kind is SessionKind.Group or SessionKind.Single)
             .ToList();
         _rows = _sessions.Select(x => new SessionRow(x,
@@ -272,6 +280,11 @@ public sealed partial class SessionsPage : Page
             {
                 _suppressSelectCheck = false;
             }
+        }
+        }
+        finally
+        {
+            _refreshingSessions = false;
         }
     }
 
@@ -441,7 +454,7 @@ public sealed partial class SessionsPage : Page
 
         state.SaveSettings();
         state.RestartMonitor();
-        RefreshSessions();
+        _ = RefreshSessionsAsync();
     }
 
     private async void AnalyzeRow_Click(object sender, RoutedEventArgs e)
@@ -487,7 +500,7 @@ public sealed partial class SessionsPage : Page
 
     private void Refresh_Click(object sender, RoutedEventArgs e)
     {
-        RefreshSessions();
+        _ = RefreshSessionsAsync();
     }
 
     // ── 监听设置（已并入本页，设置页不再单列） ──────────────────────
@@ -506,7 +519,7 @@ public sealed partial class SessionsPage : Page
 
         state.SaveSettings();
         state.RestartMonitor();
-        RefreshSessions();
+        _ = RefreshSessionsAsync();
         SetStatus(MonitorSwitch.IsOn ? "实时监听已开启。" : "实时监听已关闭。",
             MonitorSwitch.IsOn ? InfoBarSeverity.Success : InfoBarSeverity.Informational);
     }

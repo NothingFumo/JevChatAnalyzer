@@ -163,7 +163,16 @@ public sealed class AccountWriteBack
             entry.OriginalLocalType is not { } originalType ||
             entry.OriginalContentHex is not { } originalHex)
             throw new WriteBackException("台账里缺少该条目的原文快照，无法按行还原。");
-        var shard = ResolveShard(entry);
+        string shard;
+        try
+        {
+            shard = ResolveShard(entry);
+        }
+        catch (WriteBackRejected e)
+        {
+            Ledger.MarkOrphaned(entry.Id, e.Message);
+            return 0;
+        }
 
         var changed = 0;
         using (var db = SqlCipherNative.OpenReadWrite(shard, _dbKeyHex))
@@ -264,7 +273,17 @@ public sealed class AccountWriteBack
     {
         if (entry.State == WriteState.Revoked && entry.RevokedAt is not null)
             throw new WriteBackException("该条目已撤销，无需再次还原。");
-        var shard = ResolveShard(entry);
+        string shard;
+        try
+        {
+            shard = ResolveShard(entry);
+        }
+        catch (WriteBackRejected e)
+        {
+            Ledger.MarkOrphaned(entry.Id, e.Message);
+            return 0;
+        }
+
         using (var db = SqlCipherNative.OpenReadWrite(shard, _dbKeyHex))
         {
             db.Execute("BEGIN");
@@ -340,20 +359,55 @@ public sealed class AccountWriteBack
     }
 
     /// <summary>分片被移动时按「账号目录 / 文件名」重新定位（旧路径失效不应让还原永久失败）。</summary>
-    private static string ResolveShard(WriteBackEntry entry)
+    private string ResolveShard(WriteBackEntry entry)
     {
-        var direct = entry.ShardPath;
-        if (!string.IsNullOrWhiteSpace(direct) && File.Exists(direct)) return direct;
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(entry.ShardPath) && File.Exists(entry.ShardPath))
+            candidates.Add(entry.ShardPath);
+
         var locator = new WeChatDataLocator();
         foreach (var (dir, wxId) in locator.ListAccounts())
         {
             if (!string.Equals(wxId, entry.WxId, StringComparison.Ordinal)) continue;
             var candidate = Path.Combine(WeChatDataLocator.MessageDbDir(dir), entry.DbFileName);
-            if (File.Exists(candidate)) return candidate;
+            if (File.Exists(candidate)) candidates.Add(candidate);
         }
 
-        throw new WriteBackException(
-            $"找不到目标分片库 {entry.DbFileName}。账号目录可能已移动，还原无从下手。");
+        // 分片文件整个不见了（账号目录搬迁/清理）：不是「表被删」，调用方应看到明确错误
+        if (candidates.Count == 0)
+            throw new WriteBackException(
+                $"找不到目标分片库 {entry.DbFileName}。账号目录可能已移动，还原无从下手。");
+
+        // 记录的分片可能已被微信轮转：按表名在所有候选分片里重新定位
+        foreach (var candidate in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+            if (HasTable(candidate, entry.TableName))
+                return candidate;
+
+        foreach (var dir in candidates
+                     .Select(c => Path.GetDirectoryName(c))
+                     .Where(d => d is not null)
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var file in Directory.EnumerateFiles(dir!, "message_*.db"))
+                if (HasTable(file, entry.TableName))
+                    return file;
+
+        throw new WriteBackRejected(
+            $"目标消息表 {entry.TableName} 已不存在（微信可能删除了该会话或清理了消息）。");
+    }
+
+    private bool HasTable(string shard, string table)
+    {
+        try
+        {
+            using var db = SqlCipherNative.OpenReadOnly(shard, _dbKeyHex);
+            return db.Query(
+                    $"SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = '{Esc(table)}'")
+                .Count > 0;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     // ── 对账 ─────────────────────────────────────────────────────────

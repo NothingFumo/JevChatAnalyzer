@@ -373,6 +373,23 @@ public class AccountWriteBackTests : IDisposable
     }
 
     [Fact]
+    public void Revoke_目标表消失_标记orphaned并返回0()
+    {
+        var (dbPath, key) = CreateShardWithTextMessage();
+        var service = Service();
+        var entry = service.AnnotateMessage(dbPath, "Msg_test", "wxid_me", "456789@chatroom",
+            SampleFocus with { Location = new MessageLocation(dbPath, "Msg_test", 4537) }, "判读");
+
+        using (var db = SqlCipherNative.OpenReadWrite(dbPath, key))
+            db.Execute("DROP TABLE \"Msg_test\"");
+
+        var changed = service.Revoke(entry);
+
+        Assert.Equal(0, changed);
+        Assert.Equal(WriteState.Orphaned, _ledger.GetWriteBack(entry.Id)!.State);
+    }
+
+    [Fact]
     public void RestoreAll_单条失败不中断其余条目()
     {
         var (dbPath, key) = CreateShardWithTextMessage();

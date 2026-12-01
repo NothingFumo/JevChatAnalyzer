@@ -175,10 +175,19 @@ public sealed class ChatStore : IDisposable
         }
     }
 
-    /// <summary>会话列表：Msg 表消息数 + session.db 摘要合并。</summary>
+    private readonly object _gate = new();
+    private IReadOnlyList<ChatSession>? _sessionsCache;
+    private DateTime _sessionsCacheAt;
+
+    /// <summary>会话列表：Msg 表消息数 + session.db 摘要合并。缓存 8 秒，切页不重复全表扫描。</summary>
     public IReadOnlyList<ChatSession> ListSessions(int top = 200)
     {
-        var sessions = new Dictionary<string, (long Count, long LastSeq)>(StringComparer.Ordinal);
+        lock (_gate)
+        {
+            if (_sessionsCache is not null && DateTime.UtcNow - _sessionsCacheAt < TimeSpan.FromSeconds(8))
+                return _sessionsCache.Take(top).ToList();
+
+            var sessions = new Dictionary<string, (long Count, long LastSeq)>(StringComparer.Ordinal);
         foreach (var (shard, db) in _shards)
         {
             var tables = string.Join(", ", _tableToMd5.Keys.Select(t => $"'{t}'"));
@@ -226,7 +235,11 @@ public sealed class ChatStore : IDisposable
             });
         }
 
-        return result.OrderByDescending(s => s.LastTime).ThenByDescending(s => s.MessageCount).Take(top).ToList();
+            _sessionsCache = result.OrderByDescending(s => s.LastTime)
+                .ThenByDescending(s => s.MessageCount).ToList();
+            _sessionsCacheAt = DateTime.UtcNow;
+            return _sessionsCache.Take(top).ToList();
+        }
     }
 
     /// <summary>用 session.db / contact.db 的已知 username 计算 md5 反查表名。</summary>
