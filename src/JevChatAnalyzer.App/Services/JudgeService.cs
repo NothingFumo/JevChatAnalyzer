@@ -35,15 +35,15 @@ public sealed class JudgeService : IAsyncDisposable
 
     public async Task<JudgeVerdict> JudgeAsync(JudgeRequest request, CancellationToken ct = default)
     {
-        var runtime = await GetRuntimeAsync(ct).ConfigureAwait(false);
-        return await runtime.JudgeAsync(request, ct).ConfigureAwait(false);
+        await GetRuntimeAsync(ct).ConfigureAwait(false);
+        return await _manager.JudgeAsync(request, ct).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<DraftSuggestion>> RerankAsync(JudgeRequest request,
         IReadOnlyList<DraftSuggestion> candidates, CancellationToken ct = default)
     {
-        var runtime = await GetRuntimeAsync(ct).ConfigureAwait(false);
-        return await runtime.RerankAsync(request, candidates, ct).ConfigureAwait(false);
+        await GetRuntimeAsync(ct).ConfigureAwait(false);
+        return await _manager.RerankAsync(request, candidates, ct).ConfigureAwait(false);
     }
 
     /// <summary>热切换到指定模型：加载成功才写回设置；失败时设置与旧模型都保持不变。</summary>

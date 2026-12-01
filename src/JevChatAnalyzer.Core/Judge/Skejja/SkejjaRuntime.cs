@@ -1,4 +1,5 @@
 using JevChatAnalyzer.Core.Draft;
+using JevChatAnalyzer.Core.Judge.Laya;
 using JevChatAnalyzer.Core.Messages;
 
 namespace JevChatAnalyzer.Core.Judge.Skejja;
@@ -9,7 +10,7 @@ namespace JevChatAnalyzer.Core.Judge.Skejja;
 /// </summary>
 public sealed class SkejjaRuntime : IJudgeRuntime
 {
-    private readonly SkejjaModel _model;
+    private SkejjaModel? _model;
 
     public SkejjaRuntime(string modelId, string bundleDirectory, int threads = 4)
     {
@@ -23,6 +24,7 @@ public sealed class SkejjaRuntime : IJudgeRuntime
     {
         return Task.Run(() =>
         {
+            var model = _model ?? throw new JudgeException("模型已卸载。");
             var state = JudgeProtocol.BuildState(request).ToJsonString();
             var answers = new Dictionary<string, JudgeAnswer>();
             foreach (var spec in JudgeProtocol.Specs)
@@ -30,9 +32,9 @@ public sealed class SkejjaRuntime : IJudgeRuntime
                 ct.ThrowIfCancellationRequested();
                 answers[spec.Id] = spec.Kind switch
                 {
-                    "score" => Score(spec, state),
+                    "score" => Score(model, spec, state),
                     "noul" => Noul(spec, request),
-                    _ => Choice(spec, state)
+                    _ => Choice(model, spec, state)
                 };
             }
 
@@ -46,11 +48,12 @@ public sealed class SkejjaRuntime : IJudgeRuntime
         if (candidates.Count < 2) return Task.FromResult(candidates);
         return Task.Run(() =>
         {
+            var model = _model ?? throw new JudgeException("模型已卸载。");
             var state = JudgeProtocol.BuildState(request).ToJsonString();
             var spec = JudgeProtocol.RerankSpec(candidates.Select(c => c.Text).ToArray());
             var labels = candidates.Select(c => c.Text).ToList();
             ct.ThrowIfCancellationRequested();
-            var probabilities = _model.Choice(state + "\n" + spec.Instructions, labels);
+            var probabilities = model.Choice(state + "\n" + spec.Instructions, labels);
             var index = probabilities.Select((p, i) => (p, i)).MaxBy(x => x.p).i;
             var ordered = new List<DraftSuggestion> { candidates[index] };
             ordered.AddRange(candidates.Where((_, i) => i != index));
@@ -58,26 +61,32 @@ public sealed class SkejjaRuntime : IJudgeRuntime
         }, ct);
     }
 
-    public ValueTask DisposeAsync()
+    public Task UnloadAsync()
     {
-        _model.Dispose();
-        return ValueTask.CompletedTask;
+        var model = Interlocked.Exchange(ref _model, null);
+        model?.Dispose();
+        return Task.CompletedTask;
     }
 
-    private JudgeAnswer Choice(QuestionSpec spec, string state)
+    public ValueTask DisposeAsync()
+    {
+        return new ValueTask(UnloadAsync());
+    }
+
+    private static JudgeAnswer Choice(SkejjaModel model, QuestionSpec spec, string state)
     {
         var options = spec.Options!;
         var labels = options.Select(o => o.Description).ToList();
-        var probabilities = _model.Choice(state + "\n" + spec.Instructions, labels);
+        var probabilities = model.Choice(state + "\n" + spec.Instructions, labels);
         var index = probabilities.Select((p, i) => (p, i)).MaxBy(x => x.p).i;
         var byLabel = options.Select((o, i) => (o.Label, probabilities[i]))
             .ToDictionary(x => x.Label, x => x.Item2);
         return new JudgeAnswer("choice", options[index].Label, 0, probabilities[index], byLabel);
     }
 
-    private JudgeAnswer Score(QuestionSpec spec, string state)
+    private static JudgeAnswer Score(SkejjaModel model, QuestionSpec spec, string state)
     {
-        var (value, probabilities) = _model.Score(state + "\n" + spec.Instructions, spec.Levels!);
+        var (value, probabilities) = model.Score(state + "\n" + spec.Instructions, spec.Levels!);
         return new JudgeAnswer("score", null, value, probabilities.Max());
     }
 

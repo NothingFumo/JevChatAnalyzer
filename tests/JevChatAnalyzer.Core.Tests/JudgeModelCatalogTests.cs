@@ -122,6 +122,50 @@ public class JudgeModelCatalogTests : IDisposable
     }
 
     [Fact]
+    public async Task RuntimeManager_切换等待在飞判读完成再释放旧模型()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var old = new FakeRuntime("old") { JudgeGate = gate.Task };
+        var next = new FakeRuntime("new");
+        await using var manager = new JudgeRuntimeManager();
+        Assert.True(await manager.SwitchAsync("old", () => old));
+
+        var request = new JudgeRequest
+        {
+            Turns = [],
+            Focus = new JudgeTurn("a", "hi", false)
+        };
+        var judging = manager.JudgeAsync(request);
+        await Task.Delay(50);
+
+        var switching = manager.SwitchAsync("new", () => next);
+        await Task.Delay(100);
+
+        Assert.False(switching.IsCompleted);
+        Assert.False(old.Disposed);
+
+        gate.SetResult();
+        await judging;
+        Assert.True(await switching);
+        Assert.True(old.Unloaded);
+        Assert.True(old.Disposed);
+        Assert.Equal("new", manager.Current!.ModelId);
+    }
+
+    [Fact]
+    public async Task RuntimeManager_卸载调用适配器Unload并清空Current()
+    {
+        var runtime = new FakeRuntime("m");
+        await using var manager = new JudgeRuntimeManager();
+        Assert.True(await manager.SwitchAsync("m", () => runtime));
+
+        await manager.UnloadAsync();
+
+        Assert.True(runtime.Unloaded);
+        Assert.Null(manager.Current);
+    }
+
+    [Fact]
     public async Task RuntimeManager_切换释放旧模型_同一模型不重复加载()
     {
         await using var manager = new JudgeRuntimeManager();
@@ -163,12 +207,31 @@ public class JudgeModelCatalogTests : IDisposable
 
         public bool Disposed { get; private set; }
 
-        public Task<JudgeVerdict> JudgeAsync(JudgeRequest request, CancellationToken ct = default)
-            => throw new NotSupportedException();
+        public bool Unloaded { get; private set; }
+
+        public Task JudgeGate { get; set; } = Task.CompletedTask;
+
+        public async Task<JudgeVerdict> JudgeAsync(JudgeRequest request, CancellationToken ct = default)
+        {
+            await JudgeGate;
+            return new JudgeVerdict
+            {
+                BackendName = "fake",
+                Model = ModelId,
+                JudgedAt = DateTimeOffset.Now,
+                Answers = new Dictionary<string, JudgeAnswer>()
+            };
+        }
 
         public Task<IReadOnlyList<DraftSuggestion>> RerankAsync(JudgeRequest request,
             IReadOnlyList<DraftSuggestion> candidates, CancellationToken ct = default)
             => throw new NotSupportedException();
+
+        public Task UnloadAsync()
+        {
+            Unloaded = true;
+            return Task.CompletedTask;
+        }
 
         public ValueTask DisposeAsync()
         {

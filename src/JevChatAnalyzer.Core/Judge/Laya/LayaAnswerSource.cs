@@ -19,6 +19,9 @@ internal interface IAnswerSource : IAsyncDisposable
 
     /// <summary>预加载引擎（失败不抛出，留给首次判读重试）。</summary>
     Task WarmupAsync(CancellationToken ct);
+
+    /// <summary>卸载引擎（保留来源对象，下次判读可重新加载）。</summary>
+    Task UnloadAsync();
 }
 
 /// <summary>
@@ -52,6 +55,29 @@ internal sealed class LayaAnswerSource(LayaModel model) : IAnswerSource
     public async Task WarmupAsync(CancellationToken ct)
     {
         _ = await GetAgentAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task UnloadAsync()
+    {
+        LayaAgent? agent;
+        lock (_lock)
+        {
+            agent = _agent;
+            _agent = null;
+            _loading = null;
+        }
+
+        if (agent is null) return;
+        // 排空在飞推理后再释放权重，避免 use-after-free
+        await _predictGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await agent.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _predictGate.Release();
+        }
     }
 
     public async ValueTask DisposeAsync()

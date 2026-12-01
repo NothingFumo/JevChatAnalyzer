@@ -17,3 +17,11 @@
 - 给定模型目录，`Status` 返回 Present/Total；缺文件不可启用。
 - 切换模型先 Unload 再 Load；旧模型失败时保持可用。
 - 镜像开关只影响新发起下载。
+
+## 补齐（2026-12-01）
+
+- `IJudgeRuntime.UnloadAsync()` 加入契约；Laya/Chinese Decision/Skejja 分别实现幂等卸载。
+- `JudgeRuntimeManager` 增加在飞判读计数与排空：切换/卸载先等在飞 `JudgeAsync`/`RerankAsync` 结束，期间新请求等待；
+  替换后调用旧模型 `UnloadAsync` + `DisposeAsync`。
+- `JudgeService` 的判读/重排改为经 Manager 包装，保证与切换互斥。
+- 测试：切换等待在飞完成再释放旧模型；卸载调用适配器并清空 Current（111/111）。

@@ -41,6 +41,11 @@ public sealed class LayaJudge : IJudgeRuntime
 
     public string ModelId => _modelId ?? _source.ModelId;
 
+    public Task UnloadAsync()
+    {
+        return _source.UnloadAsync();
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _source.DisposeAsync().ConfigureAwait(false);

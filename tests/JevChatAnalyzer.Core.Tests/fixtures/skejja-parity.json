@@ -1,0 +1,109 @@
+[
+  {
+    "kind": "choice",
+    "text": "I want a refund for the broken laptop I bought last week.",
+    "options": [
+      "billing and refunds",
+      "technical support",
+      "sales and upgrades"
+    ],
+    "probabilities": [
+      0.9988215392839427,
+      0.0007852773572333495,
+      0.00039318335882401046
+    ],
+    "label": 0
+  },
+  {
+    "kind": "choice",
+    "text": "Vorrei un rimborso per il portatile rotto.",
+    "options": [
+      "billing and refunds",
+      "technical support",
+      "sales and upgrades"
+    ],
+    "probabilities": [
+      0.9983191848316889,
+      0.0010598752363150854,
+      0.00062093993199592
+    ],
+    "label": 0
+  },
+  {
+    "kind": "choice",
+    "text": "Quiero un reembolso por el portátil roto.",
+    "options": [
+      "billing and refunds",
+      "technical support",
+      "sales and upgrades"
+    ],
+    "probabilities": [
+      0.9978125607814579,
+      0.0014661377538853519,
+      0.0007213014646566119
+    ],
+    "label": 0
+  },
+  {
+    "kind": "choice",
+    "text": "Ich möchte eine Rückerstattung für den kaputten Laptop.",
+    "options": [
+      "billing and refunds",
+      "technical support",
+      "sales and upgrades"
+    ],
+    "probabilities": [
+      0.9967931420063065,
+      0.0020843835772415093,
+      0.001122474416451968
+    ],
+    "label": 0
+  },
+  {
+    "kind": "choice",
+    "text": "Je veux un remboursement pour l'ordinateur cassé.",
+    "options": [
+      "billing and refunds",
+      "technical support",
+      "sales and upgrades"
+    ],
+    "probabilities": [
+      0.9983381959247796,
+      0.0009989710580920743,
+      0.0006628330171284705
+    ],
+    "label": 0
+  },
+  {
+    "kind": "noul",
+    "text": "Please send me the invoice before 5pm.",
+    "question": "Does the user want to receive an invoice?",
+    "probability": 0.9012364550648069
+  },
+  {
+    "kind": "noul",
+    "text": "What is the weather like tomorrow?",
+    "question": "Does the user want to know the weather?",
+    "probability": 0.9338623499107761
+  },
+  {
+    "kind": "score",
+    "text": "The server is down and we need it fixed now.",
+    "levels": [
+      "not urgent",
+      "normal",
+      "urgent"
+    ],
+    "values": [
+      0,
+      1,
+      2
+    ],
+    "value": 0.38256924504619194,
+    "probabilities": [
+      0.7843952069421984,
+      0.04864034106941098,
+      0.16696445198839047
+    ]
+  }
+]

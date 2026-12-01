@@ -12,7 +12,7 @@ namespace JevChatAnalyzer.Core.Judge.ChineseDecision;
 /// </summary>
 public sealed class ChineseDecisionRuntime : IJudgeRuntime
 {
-    private readonly ChineseDecisionModel _model;
+    private ChineseDecisionModel? _model;
 
     public ChineseDecisionRuntime(string modelId, string modelDirectory, int threads = 8)
     {
@@ -26,12 +26,13 @@ public sealed class ChineseDecisionRuntime : IJudgeRuntime
     {
         return Task.Run(() =>
         {
+            var model = _model ?? throw new JudgeException("模型已卸载。");
             var state = JudgeProtocol.BuildState(request);
             var answers = new Dictionary<string, JudgeAnswer>();
             foreach (var spec in JudgeProtocol.Specs)
             {
                 ct.ThrowIfCancellationRequested();
-                answers[spec.Id] = Answer(spec, state, request);
+                answers[spec.Id] = Answer(model, spec, state, request);
             }
 
             return JudgeProtocol.ToVerdict(answers, ModelId, "chinese-decision");
@@ -44,13 +45,14 @@ public sealed class ChineseDecisionRuntime : IJudgeRuntime
         if (candidates.Count < 2) return Task.FromResult(candidates);
         return Task.Run(() =>
         {
+            var model = _model ?? throw new JudgeException("模型已卸载。");
             var state = JudgeProtocol.BuildState(request);
             state["候选回复"] = JsonNode.Parse(JsonSerializer.Serialize(
                 candidates.Select((c, i) => new { id = $"候选{i + 1}", text = c.Text })));
             var spec = JudgeProtocol.RerankSpec(candidates.Select(c => c.Text).ToArray());
             var options = spec.Options!.Select(o => (o.Label, o.Description)).ToList();
             ct.ThrowIfCancellationRequested();
-            var probabilities = _model.Choice(state, spec.Instructions, options);
+            var probabilities = model.Choice(state, spec.Instructions, options);
             var index = probabilities.Select((p, i) => (p, i)).MaxBy(x => x.p).i;
             var ordered = new List<DraftSuggestion> { candidates[index] };
             ordered.AddRange(candidates.Where((_, i) => i != index));
@@ -58,33 +60,40 @@ public sealed class ChineseDecisionRuntime : IJudgeRuntime
         }, ct);
     }
 
-    public ValueTask DisposeAsync()
+    public Task UnloadAsync()
     {
-        _model.Dispose();
-        return ValueTask.CompletedTask;
+        var model = Interlocked.Exchange(ref _model, null);
+        model?.Dispose();
+        return Task.CompletedTask;
     }
 
-    private JudgeAnswer Answer(QuestionSpec spec, JsonObject state, JudgeRequest request)
+    public ValueTask DisposeAsync()
+    {
+        return new ValueTask(UnloadAsync());
+    }
+
+    private JudgeAnswer Answer(ChineseDecisionModel model, QuestionSpec spec, JsonObject state,
+        JudgeRequest request)
     {
         switch (spec.Kind)
         {
             case "score":
             {
-                var (value, probabilities) = _model.Score(state, spec.Instructions, spec.Levels!);
+                var (value, probabilities) = model.Score(state, spec.Instructions, spec.Levels!);
                 return new JudgeAnswer("score", null, value, probabilities.Max());
             }
             case "noul":
             {
                 var trueText = spec.Noul?.True ?? "是";
                 var falseText = spec.Noul?.False ?? "否";
-                var probability = _model.Noul(state, spec.Instructions,
+                var probability = model.Noul(state, spec.Instructions,
                     ("true", trueText), ("false", falseText));
                 return NoulAnswer(spec, request, probability);
             }
             default:
             {
                 var options = spec.Options!.Select(o => (o.Label, o.Description)).ToList();
-                var probabilities = _model.Choice(state, spec.Instructions, options);
+                var probabilities = model.Choice(state, spec.Instructions, options);
                 var index = probabilities.Select((p, i) => (p, i)).MaxBy(x => x.p).i;
                 var byLabel = options.Select((o, i) => (o.Label, probabilities[i]))
                     .ToDictionary(x => x.Label, x => x.Item2);

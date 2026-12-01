@@ -304,6 +304,11 @@ public class JudgeTests : IDisposable
             return Task.CompletedTask;
         }
 
+        public Task UnloadAsync()
+        {
+            return Task.CompletedTask;
+        }
+
         public ValueTask DisposeAsync()
         {
             return ValueTask.CompletedTask;

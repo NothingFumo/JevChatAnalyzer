@@ -16,4 +16,7 @@
         <ProjectReference Include="..\..\src\JevChatAnalyzer.Core\JevChatAnalyzer.Core.csproj"/>
     </ItemGroup>
 
+  <ItemGroup>
+    <None Update="fixtures\skejja-parity.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
