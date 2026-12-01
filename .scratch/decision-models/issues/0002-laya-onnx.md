@@ -40,3 +40,11 @@
 - 发现并修复：NLaya.Onnx 批量预测在 3–4 个标签的题目上产生 NaN（urgency/need_reply）；
   改为 ONNX 模式逐题前向，七题结果与 TorchSharp 完全一致（label/值/置信度）。
 - 验证：三份 ONNX 均可加载；multilingual 中文七题、english/typed 英文七题正常。
+
+## 本地下载 → 本地导出（2026-12-01）
+
+- Catalog 的 Laya English / typed-decisions 文件清单改为 HF 原始权重（model.safetensors、tokenizer/、rl_agent_config.json、encoder/config.json），应用内下载后落到 `judge/laya-<变体>`。
+- 新增 `LayaOnnxExporter`：调用随应用分发的 `scripts/export_laya_onnx.py`，先导出到 `.onnx-export` 再覆盖，避免 Windows 上 shutil.move 目标已存在失败；缺少 torch/laya 时返回安装提示。
+- 设置页按钮三态：`下载权重并导出` → `导出 ONNX` → `使用此模型`；导出完成后自动热切换。
+- 实测 English：下载 842MB 权重（5/5）→ 本地导出（torch↔ONNX 1e-4 通过）→ 加载判读正常；三张 Laya 卡片显示“已导出”。
+- 体积按 spec 修正为原始权重：647 / 804 / 807 MB。

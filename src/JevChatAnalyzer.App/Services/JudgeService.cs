@@ -96,9 +96,10 @@ public sealed class JudgeService : IAsyncDisposable
         }
 
         if (spec.Id is JudgeModelCatalog.LayaEnglishId or JudgeModelCatalog.LayaTypedId)
-            throw new JudgeException(
-                $"「{spec.DisplayName}」的 ONNX 产物尚未托管到下载源，请手动把 encoder.onnx、head.onnx、" +
-                $"tokenizer.json、rl_agent_config.json 放入 {Installer.DirectoryOf(spec)}。");
+        {
+            await Installer.DownloadAsync(spec, Mirror(), progress, ct).ConfigureAwait(false);
+            return;
+        }
 
         if (spec.Runtime != JudgeRuntimeKind.LlamaCpp)
             throw new JudgeException($"「{spec.DisplayName}」的下载源尚未接入。");
@@ -208,6 +209,43 @@ public sealed class JudgeService : IAsyncDisposable
         var dir = Installer.DirectoryOf(spec);
         var threads = Math.Clamp(_settings().JudgeThreads, 1, 32);
         return () => new ChineseDecisionRuntime(spec.Id, dir, threads);
+    }
+
+    /// <summary>原始权重是否已下载（Laya 导出 ONNX 的前置）。</summary>
+    public bool SourceReady(string modelId)
+    {
+        var spec = JudgeModelCatalog.Get(modelId);
+        if (spec.Id == JudgeModelCatalog.LayaMultilingualId)
+            return new LayaModel().Status().Ready;
+        return spec.Id is JudgeModelCatalog.LayaEnglishId or JudgeModelCatalog.LayaTypedId
+               && Installer.IsReady(spec);
+    }
+
+    /// <summary>本地把 Laya 原始权重导出为 ONNX（需要 Python + torch + laya）。</summary>
+    public async Task ExportOnnxAsync(string modelId, IProgress<string>? log = null,
+        CancellationToken ct = default)
+    {
+        var spec = JudgeModelCatalog.Get(modelId);
+        if (spec.Id == JudgeModelCatalog.LayaMultilingualId)
+        {
+            var source = LayaModel.DefaultDirectory();
+            if (!new LayaModel(source).Status().Ready)
+                throw new JudgeException("Laya multilingual 原始权重未下载完整，请先下载。");
+            await new LayaOnnxExporter().ExportAsync(source, Installer.DirectoryOf(spec), log, ct)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        if (spec.Id is JudgeModelCatalog.LayaEnglishId or JudgeModelCatalog.LayaTypedId)
+        {
+            if (!Installer.IsReady(spec))
+                throw new JudgeException("Laya 原始权重未下载完整，请先下载。");
+            var dir = Installer.DirectoryOf(spec);
+            await new LayaOnnxExporter().ExportAsync(dir, dir, log, ct).ConfigureAwait(false);
+            return;
+        }
+
+        throw new JudgeException("只有 Laya 模型需要 ONNX 导出。");
     }
 
     private static readonly string[] LayaOnnxFiles =

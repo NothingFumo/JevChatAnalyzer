@@ -56,30 +56,32 @@ public static class JudgeModelCatalog
     [
         new(LayaMultilingualId, "Laya multilingual",
             "mmBERT-base，100+ 语言，中文主力判读模型。",
-            1290L * 1024 * 1024, JudgeRuntimeKind.Onnx,
+            647L * 1024 * 1024, JudgeRuntimeKind.Onnx,
             ["中文", "多语言", "推荐"],
             "convaiinnovations/laya-multilingual", null, []),
         new(LayaEnglishId, "Laya English",
             "ModernBERT-large，英文场景更强，不支持中文。",
-            1600L * 1024 * 1024, JudgeRuntimeKind.Onnx,
+            804L * 1024 * 1024, JudgeRuntimeKind.Onnx,
             ["英文"],
             "convaiinnovations/laya", null,
             [
-                new("encoder.onnx", 1500L * 1024 * 1024),
-                new("head.onnx", 102L * 1024 * 1024),
-                new("tokenizer.json", 3_500_000),
-                new("rl_agent_config.json", 2000)
+                new("model.safetensors", 842_609_210),
+                new("rl_agent_config.json", 745),
+                new("tokenizer/tokenizer.json", 3_583_228),
+                new("tokenizer/tokenizer_config.json", 308),
+                new("encoder/config.json", 2083)
             ]),
         new(LayaTypedId, "Laya typed-decisions",
             "ModernBERT-large，面向客服/发票/安全事件等固定工作流。",
-            1600L * 1024 * 1024, JudgeRuntimeKind.Onnx,
+            807L * 1024 * 1024, JudgeRuntimeKind.Onnx,
             ["英文", "工作流"],
             "convaiinnovations/laya-typed-decisions", null,
             [
-                new("encoder.onnx", 1500L * 1024 * 1024),
-                new("head.onnx", 102L * 1024 * 1024),
-                new("tokenizer.json", 3_500_000),
-                new("rl_agent_config.json", 2000)
+                new("model.safetensors", 842_609_220),
+                new("rl_agent_config.json", 847),
+                new("tokenizer/tokenizer.json", 3_583_228),
+                new("tokenizer/tokenizer_config.json", 337),
+                new("encoder/config.json", 2084)
             ]),
         new(SkejjaId, "Skejja",
             "57M 轻量编码器，CPU 快；仅英/意/西/德/法，不支持中文。",

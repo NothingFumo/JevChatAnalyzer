@@ -329,6 +329,10 @@ public sealed partial class SettingsPage : Page
         var supported = JudgeService.SupportedModels.Contains(spec);
         var (present, total, _) = state.Judge.Status(spec.Id);
         var ready = total > 0 && present == total;
+        var isLayaOnnx = spec.Id is JudgeModelCatalog.LayaMultilingualId or JudgeModelCatalog.LayaEnglishId
+            or JudgeModelCatalog.LayaTypedId;
+        var sourceReady = isLayaOnnx && state.Judge.SourceReady(spec.Id);
+        var stateText = ready ? "已导出" : sourceReady ? "已下载权重" : "未下载";
 
         var radio = new RadioButton
         {
@@ -369,7 +373,7 @@ public sealed partial class SettingsPage : Page
         stack.Children.Add(header);
         stack.Children.Add(new TextBlock
         {
-            Text = $"约 {FormatSize(spec.ApproxBytes)} · CPU · {(ready ? "已下载" : "未下载")}",
+            Text = $"约 {FormatSize(spec.ApproxBytes)} · CPU · {stateText}",
             Style = (Style)Resources["JudgeMetaText"]
         });
         stack.Children.Add(new TextBlock
@@ -379,16 +383,16 @@ public sealed partial class SettingsPage : Page
             FontSize = 13
         });
 
-        var manualOnnx = spec.Id is JudgeModelCatalog.LayaEnglishId or JudgeModelCatalog.LayaTypedId;
         var action = new Button
         {
             Content = !supported ? "暂未接入"
                 : ready ? "使用此模型"
-                : manualOnnx ? "需手动放置 ONNX"
+                : isLayaOnnx && sourceReady ? "导出 ONNX"
+                : isLayaOnnx ? "下载权重并导出"
                 : "下载并使用",
             Height = 32,
             Tag = spec.Id,
-            IsEnabled = supported && !(manualOnnx && !ready),
+            IsEnabled = supported,
             HorizontalAlignment = HorizontalAlignment.Left
         };
         action.Click += JudgeCardAction_Click;
@@ -518,7 +522,18 @@ public sealed partial class SettingsPage : Page
         if (!JudgeService.SupportedModels.Contains(spec)) return;
 
         var (present, total, _) = AppState.Instance.Judge.Status(id);
-        if (present < total && !await DownloadJudgeAsync(id)) return;
+        var isLayaOnnx = spec.Id is JudgeModelCatalog.LayaMultilingualId or JudgeModelCatalog.LayaEnglishId
+            or JudgeModelCatalog.LayaTypedId;
+        if (isLayaOnnx && (total == 0 || present < total))
+        {
+            if (!AppState.Instance.Judge.SourceReady(id) && !await DownloadJudgeAsync(id)) return;
+            if (!await ExportJudgeAsync(id)) return;
+        }
+        else if (present < total && !await DownloadJudgeAsync(id))
+        {
+            return;
+        }
+
         await SwitchJudgeAsync(id);
     }
 
@@ -550,6 +565,37 @@ public sealed partial class SettingsPage : Page
         catch (Exception ex)
         {
             JudgeModelStatus.Text = $"下载失败：{ex.Message}";
+            return false;
+        }
+        finally
+        {
+            CancelJudgeButton.IsEnabled = false;
+            _judgeDownloadCts.Dispose();
+            _judgeDownloadCts = null;
+        }
+    }
+
+    private async Task<bool> ExportJudgeAsync(string id)
+    {
+        var spec = JudgeModelCatalog.Get(id);
+        JudgeModelStatus.Text = $"正在导出「{spec.DisplayName}」为 ONNX（需要 Python + torch + laya，可能数分钟）…";
+        CancelJudgeButton.IsEnabled = true;
+        _judgeDownloadCts = new CancellationTokenSource();
+        try
+        {
+            var log = new Progress<string>(line => JudgeModelStatus.Text = line);
+            await AppState.Instance.Judge.ExportOnnxAsync(id, log, _judgeDownloadCts.Token);
+            BuildJudgeCards();
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            JudgeModelStatus.Text = "已取消导出。";
+            return false;
+        }
+        catch (Exception ex)
+        {
+            JudgeModelStatus.Text = $"导出失败：{ex.Message}";
             return false;
         }
         finally
