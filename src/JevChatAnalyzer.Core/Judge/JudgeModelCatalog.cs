@@ -1,6 +1,6 @@
 namespace JevChatAnalyzer.Core.Judge;
 
-/// <summary>判读模型的运行时类型（见 ADR-0012：只保留两个适配器）。</summary>
+/// <summary>判读模型的运行时类型（见 ADR-0013：TorchSharp / ONNX Runtime / llama.cpp）。</summary>
 public enum JudgeRuntimeKind
 {
     Onnx,
