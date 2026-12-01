@@ -15,3 +15,11 @@
 
 - 七张卡片全部可见；未下载/下载中/就绪/使用中/不可用五态。
 - 切换模型不重启应用；失败时旧模型仍可判读。
+
+## 完成（2026-12-01）
+
+- 总占用：`JudgeService.TotalSize()`（含 multilingual 旧 Torch 目录），区块顶部显示并支持“刷新占用”。
+- 逐项删除：卸载当前运行时 → 删除目录（multilingual 连同旧 Torch 目录）→ 设置回退默认模型；ContentDialog 二次确认。
+- 五态：使用中 / 已就绪 / 未下载 / 处理中 / 失败（InfoBar + 卡片状态，按钮可重试）；删除按钮仅有占用时可用。
+- 实测界面：占用 6.8GB；Laya multilingual“使用中”，English/typed/Skejja/0.8B“已就绪”，2B/4B“未下载”。
+- 单测覆盖 `Installer.SizeOf/Delete`；测试 109/109。

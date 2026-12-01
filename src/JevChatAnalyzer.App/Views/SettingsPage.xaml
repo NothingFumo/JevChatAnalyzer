@@ -192,6 +192,16 @@
                     <TextBlock FontSize="20" FontWeight="SemiBold">本地判读模型</TextBlock>
                     <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                Text="判读只在本机进程内完成：消息不出本机、不生成文本，每题直接读候选项的概率。Chinese Decision 用 llama.cpp 加载 GGUF（CPU），laya 用 NLaya（ONNX 优先，TorchSharp 兼容）。" />
+                    <InfoBar x:Name="JudgeInfoBar" IsOpen="False" IsClosable="True" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="JudgeTotalUsage" VerticalAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <Button Grid.Column="1" Content="刷新占用" Height="28" Click="RefreshJudgeUsage_Click" />
+                    </Grid>
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />

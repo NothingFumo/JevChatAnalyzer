@@ -29,6 +29,33 @@ public sealed class JudgeModelInstaller
         return (present, spec.Files.Count);
     }
 
+    /// <summary>模型目录占用（字节；不存在为 0）。</summary>
+    public long SizeOf(JudgeModelSpec spec)
+    {
+        return DirectorySize(DirectoryOf(spec));
+    }
+
+    public static long DirectorySize(string dir)
+    {
+        if (!Directory.Exists(dir)) return 0;
+        try
+        {
+            return Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
+                .Sum(f => new FileInfo(f).Length);
+        }
+        catch (IOException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>删除模型目录（调用方应先释放运行时）。</summary>
+    public void Delete(JudgeModelSpec spec)
+    {
+        var dir = DirectoryOf(spec);
+        if (Directory.Exists(dir)) Directory.Delete(dir, true);
+    }
+
     public bool IsReady(JudgeModelSpec spec)
     {
         return spec.ManifestReady && Status(spec) is var (present, total) && present == total;

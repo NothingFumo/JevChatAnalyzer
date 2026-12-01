@@ -55,6 +55,22 @@ public sealed class JudgeRuntimeManager : IAsyncDisposable
         }
     }
 
+    /// <summary>释放当前模型（不改变设置）；用于删除文件前解除占用。</summary>
+    public async Task UnloadAsync()
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var current = _current;
+            _current = null;
+            if (current is not null) await current.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _gate.WaitAsync().ConfigureAwait(false);

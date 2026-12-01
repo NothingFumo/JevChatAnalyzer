@@ -35,8 +35,5 @@
         <None Update="app.manifest">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </None>
-        <None Include="..\..\scripts\export_laya_onnx.py" Link="scripts\export_laya_onnx.py">
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-        </None>
     </ItemGroup>
 </Project>

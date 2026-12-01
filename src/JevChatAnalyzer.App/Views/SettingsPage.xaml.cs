@@ -20,6 +20,8 @@ namespace JevChatAnalyzer.App.Views;
 public sealed partial class SettingsPage : Page
 {
     private CancellationTokenSource? _judgeDownloadCts;
+    private string? _judgeBusyModelId;
+    private readonly Dictionary<string, string> _judgeErrors = new();
     private CancellationTokenSource? _voiceDownloadCts;
     private bool _loadingSettings;
 
@@ -320,6 +322,8 @@ public sealed partial class SettingsPage : Page
             Grid.SetColumn(card, col);
             JudgeCards.Children.Add(card);
         }
+
+        JudgeTotalUsage.Text = $"本地模型占用：{FormatSize(AppState.Instance.Judge.TotalSize())}";
     }
 
     private Border CreateJudgeCard(JudgeModelSpec spec)
@@ -329,10 +333,18 @@ public sealed partial class SettingsPage : Page
         var supported = JudgeService.SupportedModels.Contains(spec);
         var (present, total, _) = state.Judge.Status(spec.Id);
         var ready = total > 0 && present == total;
-        var isLayaOnnx = spec.Id is JudgeModelCatalog.LayaMultilingualId or JudgeModelCatalog.LayaEnglishId
-            or JudgeModelCatalog.LayaTypedId;
-        var sourceReady = isLayaOnnx && state.Judge.SourceReady(spec.Id);
-        var stateText = ready ? "已导出" : sourceReady ? "已下载权重" : "未下载";
+        var downloadable = spec.Id == JudgeModelCatalog.LayaMultilingualId || spec.ManifestReady;
+        var active = string.Equals(state.Judge.Current?.ModelId, spec.Id, StringComparison.Ordinal);
+        var busy = string.Equals(_judgeBusyModelId, spec.Id, StringComparison.Ordinal);
+        var failed = _judgeErrors.TryGetValue(spec.Id, out var error);
+
+        string stateText;
+        if (failed) stateText = "失败：" + Clip(error!, 80);
+        else if (busy) stateText = "处理中…";
+        else if (active) stateText = "使用中";
+        else if (ready) stateText = "已就绪";
+        else if (!downloadable) stateText = "未托管";
+        else stateText = "未下载";
 
         var radio = new RadioButton
         {
@@ -383,20 +395,62 @@ public sealed partial class SettingsPage : Page
             FontSize = 13
         });
 
+        string actionText;
+        var actionEnabled = true;
+        if (!supported)
+        {
+            actionText = "暂未接入";
+            actionEnabled = false;
+        }
+        else if (busy)
+        {
+            actionText = "处理中…";
+            actionEnabled = false;
+        }
+        else if (active)
+        {
+            actionText = "使用中";
+            actionEnabled = false;
+        }
+        else if (ready)
+        {
+            actionText = "使用此模型";
+        }
+        else if (!downloadable)
+        {
+            actionText = "未托管";
+            actionEnabled = false;
+        }
+        else
+        {
+            actionText = failed ? "重试下载" : "下载并使用";
+        }
+
         var action = new Button
         {
-            Content = !supported ? "暂未接入"
-                : ready ? "使用此模型"
-                : isLayaOnnx && sourceReady ? "导出 ONNX"
-                : isLayaOnnx ? "下载权重并导出"
-                : "下载并使用",
+            Content = actionText,
             Height = 32,
             Tag = spec.Id,
-            IsEnabled = supported,
+            IsEnabled = actionEnabled,
             HorizontalAlignment = HorizontalAlignment.Left
         };
         action.Click += JudgeCardAction_Click;
-        stack.Children.Add(action);
+
+        var size = state.Judge.SizeOf(spec.Id);
+        var delete = new Button
+        {
+            Content = "删除",
+            Height = 32,
+            Tag = spec.Id,
+            IsEnabled = size > 0 && !busy,
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        delete.Click += JudgeDelete_Click;
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        buttons.Children.Add(action);
+        buttons.Children.Add(delete);
+        stack.Children.Add(buttons);
 
         return new Border
         {
@@ -522,18 +576,7 @@ public sealed partial class SettingsPage : Page
         if (!JudgeService.SupportedModels.Contains(spec)) return;
 
         var (present, total, _) = AppState.Instance.Judge.Status(id);
-        var isLayaOnnx = spec.Id is JudgeModelCatalog.LayaMultilingualId or JudgeModelCatalog.LayaEnglishId
-            or JudgeModelCatalog.LayaTypedId;
-        if (isLayaOnnx && (total == 0 || present < total))
-        {
-            if (!AppState.Instance.Judge.SourceReady(id) && !await DownloadJudgeAsync(id)) return;
-            if (!await ExportJudgeAsync(id)) return;
-        }
-        else if (present < total && !await DownloadJudgeAsync(id))
-        {
-            return;
-        }
-
+        if (present < total && !await DownloadJudgeAsync(id)) return;
         await SwitchJudgeAsync(id);
     }
 
@@ -541,6 +584,9 @@ public sealed partial class SettingsPage : Page
     {
         if (_judgeDownloadCts is not null) return false;
         var spec = JudgeModelCatalog.Get(id);
+        _judgeBusyModelId = id;
+        _judgeErrors.Remove(id);
+        BuildJudgeCards();
         JudgeModelStatus.Text = $"正在下载「{spec.DisplayName}」（约 {FormatSize(spec.ApproxBytes)}）…";
         CancelJudgeButton.IsEnabled = true;
         _judgeDownloadCts = new CancellationTokenSource();
@@ -554,7 +600,6 @@ public sealed partial class SettingsPage : Page
                                         (p.SpeedBytesPerSecond is { } sp && sp > 0 ? $"（{FormatSize(sp)}/s）" : "");
             });
             await AppState.Instance.Judge.DownloadAsync(id, progress, _judgeDownloadCts.Token);
-            BuildJudgeCards();
             return true;
         }
         catch (OperationCanceledException)
@@ -564,7 +609,8 @@ public sealed partial class SettingsPage : Page
         }
         catch (Exception ex)
         {
-            JudgeModelStatus.Text = $"下载失败：{ex.Message}";
+            _judgeErrors[id] = ex.Message;
+            ShowJudgeInfo(InfoBarSeverity.Error, $"「{spec.DisplayName}」下载失败：{ex.Message}");
             return false;
         }
         finally
@@ -572,55 +618,95 @@ public sealed partial class SettingsPage : Page
             CancelJudgeButton.IsEnabled = false;
             _judgeDownloadCts.Dispose();
             _judgeDownloadCts = null;
-        }
-    }
-
-    private async Task<bool> ExportJudgeAsync(string id)
-    {
-        var spec = JudgeModelCatalog.Get(id);
-        JudgeModelStatus.Text = $"正在导出「{spec.DisplayName}」为 ONNX（需要 Python + torch + laya，可能数分钟）…";
-        CancelJudgeButton.IsEnabled = true;
-        _judgeDownloadCts = new CancellationTokenSource();
-        try
-        {
-            var log = new Progress<string>(line => JudgeModelStatus.Text = line);
-            await AppState.Instance.Judge.ExportOnnxAsync(id, log, _judgeDownloadCts.Token);
+            _judgeBusyModelId = null;
             BuildJudgeCards();
-            return true;
-        }
-        catch (OperationCanceledException)
-        {
-            JudgeModelStatus.Text = "已取消导出。";
-            return false;
-        }
-        catch (Exception ex)
-        {
-            JudgeModelStatus.Text = $"导出失败：{ex.Message}";
-            return false;
-        }
-        finally
-        {
-            CancelJudgeButton.IsEnabled = false;
-            _judgeDownloadCts.Dispose();
-            _judgeDownloadCts = null;
         }
     }
 
     private async Task SwitchJudgeAsync(string id)
     {
         var spec = JudgeModelCatalog.Get(id);
+        _judgeBusyModelId = id;
+        _judgeErrors.Remove(id);
+        BuildJudgeCards();
         JudgeModelStatus.Text = $"正在加载「{spec.DisplayName}」…";
         try
         {
             await AppState.Instance.Judge.SwitchToAsync(id);
             AppState.Instance.SaveSettings();
-            BuildJudgeCards();
-            ShowJudgeStatus();
+            ShowJudgeInfo(InfoBarSeverity.Success, $"已切换到「{spec.DisplayName}」。");
         }
         catch (Exception ex)
         {
-            JudgeModelStatus.Text = $"切换失败：{ex.Message}";
+            _judgeErrors[id] = ex.Message;
+            ShowJudgeInfo(InfoBarSeverity.Error, $"「{spec.DisplayName}」切换失败：{ex.Message}");
         }
+        finally
+        {
+            _judgeBusyModelId = null;
+            BuildJudgeCards();
+            ShowJudgeStatus();
+        }
+    }
+
+    private async void JudgeDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string id }) return;
+        var spec = JudgeModelCatalog.Get(id);
+        var size = AppState.Instance.Judge.SizeOf(id);
+        if (size <= 0) return;
+
+        var active = string.Equals(AppState.Instance.Judge.Current?.ModelId, id, StringComparison.Ordinal);
+        var dialog = new ContentDialog
+        {
+            Title = "删除模型",
+            Content = $"将删除「{spec.DisplayName}」的本地文件（{FormatSize(size)}）" +
+                      (active ? "，并卸载当前模型。" : "。"),
+            PrimaryButtonText = "删除",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot
+        };
+        if (await dialog.ShowSerializedAsync() != ContentDialogResult.Primary) return;
+
+        _judgeBusyModelId = id;
+        _judgeErrors.Remove(id);
+        BuildJudgeCards();
+        try
+        {
+            await AppState.Instance.Judge.DeleteAsync(id);
+            AppState.Instance.SaveSettings();
+            ShowJudgeInfo(InfoBarSeverity.Success, $"已删除「{spec.DisplayName}」。");
+        }
+        catch (Exception ex)
+        {
+            _judgeErrors[id] = ex.Message;
+            ShowJudgeInfo(InfoBarSeverity.Error, $"「{spec.DisplayName}」删除失败：{ex.Message}");
+        }
+        finally
+        {
+            _judgeBusyModelId = null;
+            BuildJudgeCards();
+            ShowJudgeStatus();
+        }
+    }
+
+    private void RefreshJudgeUsage_Click(object sender, RoutedEventArgs e)
+    {
+        BuildJudgeCards();
+        ShowJudgeStatus();
+    }
+
+    private void ShowJudgeInfo(InfoBarSeverity severity, string message)
+    {
+        JudgeInfoBar.Severity = severity;
+        JudgeInfoBar.Message = message;
+        JudgeInfoBar.IsOpen = true;
+    }
+
+    private static string Clip(string text, int max)
+    {
+        return text.Length <= max ? text : text[..max] + "…";
     }
 
     private void CancelJudge_Click(object sender, RoutedEventArgs e)

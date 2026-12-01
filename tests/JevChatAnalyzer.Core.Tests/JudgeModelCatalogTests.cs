@@ -33,6 +33,22 @@ public class JudgeModelCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Installer_统计占用并删除模型目录()
+    {
+        var spec = new JudgeModelSpec("m", "模型", "", 1, JudgeRuntimeKind.Onnx, [], "repo", null,
+            [new("a.bin", 1)]);
+        var installer = new JudgeModelInstaller(_dir);
+        var dir = Path.Combine(_dir, spec.Id);
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, "a.bin"), new byte[11]);
+
+        Assert.Equal(11, installer.SizeOf(spec));
+        installer.Delete(spec);
+        Assert.False(Directory.Exists(dir));
+        Assert.Equal(0, installer.SizeOf(spec));
+    }
+
+    [Fact]
     public void Installer_解包后展平单层目录()
     {
         var root = Path.Combine(_dir, "skejja");

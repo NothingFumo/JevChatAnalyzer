@@ -48,3 +48,11 @@
 - 设置页按钮三态：`下载权重并导出` → `导出 ONNX` → `使用此模型`；导出完成后自动热切换。
 - 实测 English：下载 842MB 权重（5/5）→ 本地导出（torch↔ONNX 1e-4 通过）→ 加载判读正常；三张 Laya 卡片显示“已导出”。
 - 体积按 spec 修正为原始权重：647 / 804 / 807 MB。
+
+## 应用内加载（2026-12-01）
+
+- TorchSharp 0.107 未绑定 libtorch 的 ONNX 导出器，纯 C# 生成 encoder.onnx/head.onnx 需要重写整个 Laya 图，不可行。
+- 改为：Laya English/typed 下载原始权重后，应用内用 NLaya.TorchSharp 直接加载运行，用户无需 Python 或预导出；
+  若目录里已有 ONNX 四件套则优先 ONNX。
+- Catalog 文件清单含 `config.json`、`model.safetensors`、`tokenizer/`、`rl_agent_config.json`、`encoder/config.json`。
+- 实测 English：下载 842MB 权重 → TorchSharp 加载 → 英文判读正常。

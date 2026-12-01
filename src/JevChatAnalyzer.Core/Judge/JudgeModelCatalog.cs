@@ -56,7 +56,7 @@ public static class JudgeModelCatalog
     [
         new(LayaMultilingualId, "Laya multilingual",
             "mmBERT-base，100+ 语言，中文主力判读模型。",
-            647L * 1024 * 1024, JudgeRuntimeKind.Onnx,
+            1290L * 1024 * 1024, JudgeRuntimeKind.Onnx,
             ["中文", "多语言", "推荐"],
             "convaiinnovations/laya-multilingual", null, []),
         new(LayaEnglishId, "Laya English",
@@ -65,6 +65,7 @@ public static class JudgeModelCatalog
             ["英文"],
             "convaiinnovations/laya", null,
             [
+                new("config.json", 2083),
                 new("model.safetensors", 842_609_210),
                 new("rl_agent_config.json", 745),
                 new("tokenizer/tokenizer.json", 3_583_228),
@@ -77,6 +78,7 @@ public static class JudgeModelCatalog
             ["英文", "工作流"],
             "convaiinnovations/laya-typed-decisions", null,
             [
+                new("config.json", 2084),
                 new("model.safetensors", 842_609_220),
                 new("rl_agent_config.json", 847),
                 new("tokenizer/tokenizer.json", 3_583_228),
