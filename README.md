@@ -6,6 +6,20 @@
 
 微信 4.x 数据库直读的 Jev 聊天判读工具：从本机已登录微信的加密数据库直接取消息，交给本机进程内的 laya 判读引擎（TorchSharp 直载权重，离线可用）做意图、情绪与风险判读；判读结论可写回微信数据库为一条引用消息，全程可撤销、可还原。
 
+## 发布与体积
+
+默认 **CPU 版 + 框架依赖**（不捆绑 .NET/WinUI 运行时）：
+
+```powershell
+powershell -File scripts\publish.ps1              # publish-cpu，约 490 MB
+powershell -File scripts\publish.ps1 -Gpu         # publish-gpu，约 1.0 GB（含 CUDA）
+powershell -File scripts\publish.ps1 -SelfContained  # 免装 Windows App Runtime 的绿色版
+```
+
+- 框架依赖版要求系统已装 **Windows App Runtime 2.5+**（安装包需附带 `WindowsAppRuntimeInstall.exe`）。
+- CUDA 后端只在 `-Gpu` 时打包；CPU 版启动时自动跳过 CUDA 检测。
+- 体积大头：TorchSharp `torch_cpu.dll` 253 MB（Laya 必需）、CUDA `ggml-cuda.dll` 512 MB（仅 GPU 版）。
+
 ## 功能总览
 
 | 模块 | 说明 |

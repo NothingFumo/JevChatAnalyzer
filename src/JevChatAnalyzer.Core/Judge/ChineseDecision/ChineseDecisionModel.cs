@@ -166,6 +166,11 @@ public sealed class ChineseDecisionModel : IDisposable
     /// </summary>
     private static bool TryLocateCuda()
     {
+        // CPU 版没有打包 CUDA 原生库：直接判定不可用，避免无谓的加载尝试
+        var cudaNative = Path.Combine(AppContext.BaseDirectory,
+            "runtimes", "win-x64", "native", "cuda12", "llama.dll");
+        if (!File.Exists(cudaNative)) return false;
+
         var configured = Environment.GetEnvironmentVariable("CUDA_PATH");
         if (!string.IsNullOrWhiteSpace(configured)
             && File.Exists(Path.Combine(configured, "version.json")))

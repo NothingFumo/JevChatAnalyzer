@@ -13,8 +13,10 @@
         <EnableMsixTooling Condition="'$(PackAsMsix)' == 'true'">true</EnableMsixTooling>
         <WindowsPackageType Condition="'$(PackAsMsix)' != 'true'">None</WindowsPackageType>
         <WindowsPackageType Condition="'$(PackAsMsix)' == 'true'">MSIX</WindowsPackageType>
-        <!-- WinAppSDK 运行时自包含：免安装运行时组件，双击即用 -->
-        <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+        <!-- 默认框架依赖：用户需安装 Windows App Runtime；-p:WindowsAppSDKSelfContained=true 生成免安装绿色版 -->
+        <WindowsAppSDKSelfContained Condition="'$(WindowsAppSDKSelfContained)' == ''">false</WindowsAppSDKSelfContained>
+        <!-- CUDA 后端默认不打包（CPU 版）；-p:IncludeCuda=true 生成 GPU 版 -->
+        <IncludeCuda Condition="'$(IncludeCuda)' == ''">false</IncludeCuda>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <AssemblyName>JevChatAnalyzer</AssemblyName>
@@ -31,6 +33,13 @@
     <ItemGroup>
         <ProjectReference Include="..\JevChatAnalyzer.Core\JevChatAnalyzer.Core.csproj"/>
     </ItemGroup>
+    <!-- ONNX Runtime 包里未使用的 DirectML 与静态库，发布时删掉 -->
+    <Target Name="RemoveUnusedNativeAssets" AfterTargets="Build">
+        <Delete Files="$(OutDir)runtimes\win-x64\native\DirectML.dll;$(OutDir)runtimes\win-x64\native\onnxruntime_providers_azure.lib" />
+    </Target>
+    <Target Name="RemoveUnusedNativeAssetsPublish" AfterTargets="Publish">
+        <Delete Files="$(PublishDir)runtimes\win-x64\native\DirectML.dll;$(PublishDir)runtimes\win-x64\native\onnxruntime_providers_azure.lib" />
+    </Target>
     <ItemGroup>
         <None Update="app.manifest">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
