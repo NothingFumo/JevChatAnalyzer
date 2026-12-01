@@ -64,7 +64,7 @@
                             <Border Grid.Column="0" Width="36" Height="36" CornerRadius="6"
                                     Background="{Binding AvatarBrush}" VerticalAlignment="Center">
                                 <Grid>
-                                    <TextBlock Text="{Binding Initial}" Foreground="White" FontSize="16"
+                                    <TextBlock Text="{Binding Initial}" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" FontSize="16"
                                                FontWeight="SemiBold" HorizontalAlignment="Center"
                                                VerticalAlignment="Center"
                                                Visibility="{Binding InitialVisibility}" />
@@ -78,13 +78,13 @@
                                 <TextBlock Text="{Binding Summary}" FontSize="12" TextWrapping="Wrap" MaxLines="2"
                                            TextTrimming="CharacterEllipsis"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock Text="{Binding Meta}" FontSize="11"
+                                <TextBlock Text="{Binding Meta}" FontSize="12"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
                             <Border Grid.Column="2" CornerRadius="12" Padding="10,3" VerticalAlignment="Center"
                                     BorderThickness="1"
                                     BorderBrush="{Binding StateBorderBrush}" Background="Transparent">
-                                <TextBlock Text="{Binding StateLabel}" FontSize="11"
+                                <TextBlock Text="{Binding StateLabel}" FontSize="12"
                                            Foreground="{Binding StateForeground}" />
                             </Border>
                             <Button Grid.Column="3" Click="Revoke_Click" VerticalAlignment="Center"

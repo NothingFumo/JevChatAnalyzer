@@ -74,17 +74,20 @@
                 </StackPanel>
             </ListViewItem>
         </ListView>
-            <TextBlock Grid.Row="1" x:Name="AutoSaveHint" Margin="12,8,8,6" FontSize="11"
+            <TextBlock Grid.Row="1" x:Name="AutoSaveHint" Margin="12,8,8,6" FontSize="12"
                        TextWrapping="Wrap" Text="设置更改后会自动保存"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </Grid>
 
-        <ScrollViewer Grid.Column="1" Margin="16,0,0,0">
+        <!--  横向滚动必须关闭：否则内容按无限宽度测量，右列卡片与「刷新占用」会被裁掉  -->
+        <ScrollViewer Grid.Column="1" Margin="16,0,0,0"
+                      HorizontalScrollMode="Disabled"
+                      HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="12">
 
                 <!--  密钥  -->
                 <StackPanel x:Name="PaneKeys" Spacing="12">
-                    <TextBlock FontSize="20" FontWeight="SemiBold">微信密钥</TextBlock>
+                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}">微信密钥</TextBlock>
                     <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                Text="自动读取通过 rwk.dll 对已登录微信做只读内存扫描（不注入、不写入）。密钥以 DPAPI 加密保存在本机，与当前 Windows 用户绑定。" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -122,7 +125,8 @@
                                                 Background="{Binding AvatarBrush}"
                                                 VerticalAlignment="Center">
                                             <Grid>
-                                                <TextBlock Text="{Binding Initial}" Foreground="White" FontSize="14"
+                                                <TextBlock Text="{Binding Initial}"
+                                                           Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" FontSize="14"
                                                            FontWeight="SemiBold" HorizontalAlignment="Center"
                                                            VerticalAlignment="Center" />
                                                 <Image Source="{Binding AvatarImage}" Stretch="UniformToFill"
@@ -132,7 +136,7 @@
                                         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"
                                                        TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Subtitle}" FontSize="11"
+                                            <TextBlock Text="{Binding Subtitle}" FontSize="12"
                                                        TextTrimming="CharacterEllipsis"
                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                         </StackPanel>
@@ -189,7 +193,7 @@
 
                 <!--  本地引擎模型  -->
                 <StackPanel x:Name="PaneModels" Spacing="12" Visibility="Collapsed">
-                    <TextBlock FontSize="20" FontWeight="SemiBold">本地判读模型</TextBlock>
+                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}">本地判读模型</TextBlock>
                     <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                Text="判读只在本机进程内完成：消息不出本机、不生成文本，每题直接读候选项的概率。Chinese Decision 用 llama.cpp 加载 GGUF（CPU），laya 用 NLaya/TorchSharp。" />
                     <InfoBar x:Name="JudgeInfoBar" IsOpen="False" IsClosable="True" />
@@ -199,26 +203,21 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock x:Name="JudgeTotalUsage" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <Button Grid.Column="1" Content="刷新占用" Height="28" Click="RefreshJudgeUsage_Click" />
+                        <Button Grid.Column="1" Content="刷新占用" Height="32" Click="RefreshJudgeUsage_Click" />
                     </Grid>
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="模型下载源" FontWeight="SemiBold" />
+                        <TextBlock Text="仅影响新发起的下载；连接超时可切换后重试。" FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                         <StackPanel Spacing="2">
-                            <TextBlock Text="模型下载源" FontWeight="SemiBold" />
-                            <TextBlock Text="仅影响新发起的下载；连接超时可切换后重试。" FontSize="12"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                             <RadioButton x:Name="MirrorOfficial" Content="官方（Hugging Face）" GroupName="mirror"
                                          Checked="Mirror_Changed" />
                             <RadioButton x:Name="MirrorHf" Content="国内镜像（HF-Mirror）" GroupName="mirror"
                                          Checked="Mirror_Changed" />
                         </StackPanel>
-                    </Grid>
+                    </StackPanel>
                     <Grid x:Name="JudgeCards" ColumnSpacing="12" RowSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -243,7 +242,7 @@
 
                 <!--  语音转写  -->
                 <StackPanel x:Name="PaneVoice" Spacing="12" Visibility="Collapsed">
-                    <TextBlock FontSize="20" FontWeight="SemiBold">语音转写</TextBlock>
+                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}">语音转写</TextBlock>
                     <ToggleSwitch x:Name="VoiceSwitch" OnContent="启用语音消息转写" OffContent="语音转写：关"
                                   Toggled="Setting_Changed" />
                     <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -251,7 +250,7 @@
                     <StackPanel Spacing="4">
                         <TextBlock>模型目录（空 = 文档\JevChatAnalyzer\models\sensevoice，修改需重启）</TextBlock>
                         <TextBox x:Name="VoiceModelDirBox" LostFocus="Setting_Changed" />
-                        <TextBlock x:Name="VoiceDirHint" FontSize="11" TextWrapping="Wrap" Visibility="Collapsed"
+                        <TextBlock x:Name="VoiceDirHint" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"
                                    Text="目录已保存，重启应用后生效。"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
@@ -266,7 +265,7 @@
 
                 <!--  起草回复  -->
                 <StackPanel x:Name="PaneDraft" Spacing="12" Visibility="Collapsed">
-                    <TextBlock FontSize="20" FontWeight="SemiBold">起草回复</TextBlock>
+                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}">起草回复</TextBlock>
                     <ToggleSwitch x:Name="DraftSwitch" OnContent="启用起草回复（判读完成后可用）" OffContent="起草回复：关"
                                   Toggled="Setting_Changed" />
                     <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -275,7 +274,7 @@
                         <TextBox x:Name="DraftEndpointBox" Header="接口地址"
                                  PlaceholderText="https://api.deepseek.com/chat/completions"
                                  LostFocus="Setting_Changed" />
-                        <TextBlock FontSize="11" TextWrapping="Wrap"
+                        <TextBlock FontSize="12" TextWrapping="Wrap"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    Text="须为完整的 chat/completions 端点；请求体按 OpenAI 格式构造。" />
                     </StackPanel>
@@ -294,7 +293,7 @@
 
                 <!--  隐私与写回  -->
                 <StackPanel x:Name="PanePrivacy" Spacing="12" Visibility="Collapsed">
-                    <TextBlock FontSize="20" FontWeight="SemiBold">隐私与写回</TextBlock>
+                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}">隐私与写回</TextBlock>
                     <ToggleSwitch x:Name="WriteBackSwitch" OnContent="自动写回：判读对方消息后入队并实时落库" OffContent="自动写回：关（仅分析，不写库）"
                                   Toggled="Setting_Changed" />
                     <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -310,7 +309,7 @@
 
                 <!--  关于  -->
                 <StackPanel x:Name="PaneAbout" Spacing="8" Visibility="Collapsed">
-                    <TextBlock FontSize="20" FontWeight="SemiBold">关于</TextBlock>
+                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}">关于</TextBlock>
                     <TextBlock Text="JevChatAnalyzer — 微信 4.x 数据库直读的 Jev 聊天判读工具" />
                     <TextBlock
                         Text="组件：rwk.dll（密钥只读提取）· sqlcipher.dll（微信同源 SQLCipher 3.27.2）· silk_decoder.dll（Silk 解码）· sherpa-onnx（SenseVoice 转写）· NLaya/TorchSharp（本地 laya 判读）"
