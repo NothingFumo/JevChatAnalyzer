@@ -31,3 +31,12 @@
 - `JudgeService` 增加 Laya English / typed-decisions 分支：检查 `encoder.onnx`、`head.onnx`、`tokenizer.json`、`rl_agent_config.json` 四个文件后加载。
 - 目录：`文档\JevChatAnalyzer\models\judge\laya-english` / `laya-typed-decisions`。
 - 下载仍未托管；卡片显示“需手动放置 ONNX”（未就绪时禁用）。
+
+## 本地导出完成（2026-12-01）
+
+- 三份 ONNX 已导出到 `文档\JevChatAnalyzer\models\judge\{laya-multilingual,laya-english,laya-typed-decisions}`：
+  multilingual 1.2GB+58MB，english/typed 1.5GB+102MB；torch↔ONNX 校验 1e-4 内通过。
+- multilingual 的 ONNX 优先生效（4 文件齐时走 `UseOnnx`），Torch 权重保留兼容回退。
+- 发现并修复：NLaya.Onnx 批量预测在 3–4 个标签的题目上产生 NaN（urgency/need_reply）；
+  改为 ONNX 模式逐题前向，七题结果与 TorchSharp 完全一致（label/值/置信度）。
+- 验证：三份 ONNX 均可加载；multilingual 中文七题、english/typed 英文七题正常。

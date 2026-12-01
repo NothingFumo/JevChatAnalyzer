@@ -15,6 +15,7 @@ public sealed class LayaJudge : IJudgeRuntime
     private readonly IAnswerSource _source;
 
     private readonly string? _modelId;
+    private readonly bool _useOnnx;
 
     public LayaJudge() : this(new LayaModel())
     {
@@ -26,15 +27,16 @@ public sealed class LayaJudge : IJudgeRuntime
 
     /// <summary>ONNX 目录（encoder.onnx + head.onnx + tokenizer.json + rl_agent_config.json）。</summary>
     public LayaJudge(LayaModel model, bool useOnnx, string? modelId = null)
-        : this(model, new LayaAnswerSource(model, useOnnx), modelId)
+        : this(model, new LayaAnswerSource(model, useOnnx), modelId, useOnnx)
     {
     }
 
-    internal LayaJudge(LayaModel model, IAnswerSource source, string? modelId = null)
+    internal LayaJudge(LayaModel model, IAnswerSource source, string? modelId = null, bool useOnnx = false)
     {
         Model = model;
         _source = source;
         _modelId = modelId;
+        _useOnnx = useOnnx;
     }
 
     /// <summary>模型（下载与就绪状态）。</summary>
@@ -68,7 +70,7 @@ public sealed class LayaJudge : IJudgeRuntime
             {
                 [JudgeProtocol.RiskId] = RiskScanner.Scan(request.Focus.Text)
             };
-            return JudgeProtocol.ToVerdict(merged, _source.ModelId);
+            return JudgeProtocol.ToVerdict(merged, ModelId);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -117,7 +119,7 @@ public sealed class LayaJudge : IJudgeRuntime
     /// <summary>预加载引擎（应用启动时后台调用）：模型未就绪或加载失败都直接返回，首次判读会重试。</summary>
     public async Task WarmupAsync(CancellationToken ct = default)
     {
-        if (!Model.Status().Ready) return;
+        if (!IsReady()) return;
         try
         {
             await _source.WarmupAsync(ct).ConfigureAwait(false);
@@ -128,10 +130,22 @@ public sealed class LayaJudge : IJudgeRuntime
         }
     }
 
+    private bool IsReady()
+    {
+        if (_useOnnx)
+            return File.Exists(Path.Combine(Model.Directory, "encoder.onnx"))
+                   && File.Exists(Path.Combine(Model.Directory, "head.onnx"))
+                   && File.Exists(Path.Combine(Model.Directory, "tokenizer.json"));
+        return Model.Status().Ready;
+    }
+
     private void EnsureReady()
     {
+        if (IsReady()) return;
+        if (_useOnnx)
+            throw new JudgeException(
+                $"laya ONNX 模型缺少 encoder.onnx / head.onnx / tokenizer.json。\n目录：{Model.Directory}");
         var status = Model.Status();
-        if (status.Ready) return;
         throw new JudgeException(
             $"laya 模型未就绪（{status.Present}/{status.Total} 文件）：请到 设置 → 本地 laya 下载模型。\n" +
             $"目录：{status.Directory}");

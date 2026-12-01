@@ -43,8 +43,24 @@ internal sealed class LayaAnswerSource(LayaModel model, bool useOnnx = false) : 
     {
         var agent = await GetAgentAsync(ct).ConfigureAwait(false);
         var note = state.ContainsKey("背景") ? JudgeProtocol.BackgroundNote : "";
-        var questions = BuildQuestions(specs, note);
         var stateJson = state.ToJsonString();
+
+        // NLaya.Onnx 的批量预测在少数题目（3–4 个标签）上会产出 NaN logits；逐题前向可稳定复现 Torch 结果。
+        if (useOnnx)
+        {
+            var answers = new Dictionary<string, JudgeAnswer>();
+            foreach (var spec in specs)
+            {
+                var single = await Task.Run(
+                        () => Predict(agent, stateJson, BuildQuestions([spec], note), ct), ct)
+                    .ConfigureAwait(false);
+                foreach (var pair in ToAnswers(single, [spec])) answers[pair.Key] = pair.Value;
+            }
+
+            return answers;
+        }
+
+        var questions = BuildQuestions(specs, note);
         var result = await Task.Run(() => Predict(agent, stateJson, questions, ct), ct).ConfigureAwait(false);
         return ToAnswers(result, specs);
     }

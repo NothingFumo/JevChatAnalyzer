@@ -112,6 +112,9 @@ public sealed class JudgeService : IAsyncDisposable
         var spec = JudgeModelCatalog.Get(modelId);
         if (spec.Id == JudgeModelCatalog.LayaMultilingualId)
         {
+            // 导出好的 ONNX 优先；否则回退旧的 Torch 权重目录
+            var onnx = LayaOnnxStatus(spec, Installer);
+            if (onnx.Present == onnx.Total) return onnx;
             var dir = LayaModel.DefaultDirectory();
             var status = new LayaModel(dir).Status();
             return (status.Present, status.Total, dir);
@@ -157,6 +160,10 @@ public sealed class JudgeService : IAsyncDisposable
     {
         if (spec.Id == JudgeModelCatalog.LayaMultilingualId)
         {
+            var onnx = LayaOnnxStatus(spec, Installer);
+            if (onnx.Present == onnx.Total)
+                return () => new LayaJudge(new LayaModel(onnx.Directory), useOnnx: true, modelId: spec.Id);
+
             var status = new LayaModel().Status();
             if (!status.Ready)
                 throw new JudgeException(
