@@ -1,7 +1,6 @@
 using System.Text.Json.Nodes;
 using JevChatAnalyzer.Core.Messages;
 using NLaya;
-using NLaya.Onnx;
 using NLaya.TorchSharp;
 
 namespace JevChatAnalyzer.Core.Judge.Laya;
@@ -26,7 +25,7 @@ internal interface IAnswerSource : IAsyncDisposable
 ///     进程内 laya 引擎 adapter：懒加载 LayaAgent（约 1-2 秒），失败不缓存（下次判读重试），
 ///     推理串行化并在线程池执行（不阻塞 UI）。
 /// </summary>
-internal sealed class LayaAnswerSource(LayaModel model, bool useOnnx = false) : IAnswerSource
+internal sealed class LayaAnswerSource(LayaModel model) : IAnswerSource
 {
     private const string DefaultModelId = "laya-multilingual";
 
@@ -44,21 +43,6 @@ internal sealed class LayaAnswerSource(LayaModel model, bool useOnnx = false) : 
         var agent = await GetAgentAsync(ct).ConfigureAwait(false);
         var note = state.ContainsKey("背景") ? JudgeProtocol.BackgroundNote : "";
         var stateJson = state.ToJsonString();
-
-        // NLaya.Onnx 的批量预测在少数题目（3–4 个标签）上会产出 NaN logits；逐题前向可稳定复现 Torch 结果。
-        if (useOnnx)
-        {
-            var answers = new Dictionary<string, JudgeAnswer>();
-            foreach (var spec in specs)
-            {
-                var single = await Task.Run(
-                        () => Predict(agent, stateJson, BuildQuestions([spec], note), ct), ct)
-                    .ConfigureAwait(false);
-                foreach (var pair in ToAnswers(single, [spec])) answers[pair.Key] = pair.Value;
-            }
-
-            return answers;
-        }
 
         var questions = BuildQuestions(specs, note);
         var result = await Task.Run(() => Predict(agent, stateJson, questions, ct), ct).ConfigureAwait(false);
@@ -106,8 +90,7 @@ internal sealed class LayaAnswerSource(LayaModel model, bool useOnnx = false) : 
         Task<LayaAgent> task;
         lock (_lock)
         {
-            task = _loading ??= NLaya.Laya.LoadAsync(model.Directory,
-                useOnnx ? o => o.UseOnnx(model.Directory) : o => o.UseTorchSharp());
+            task = _loading ??= NLaya.Laya.LoadAsync(model.Directory, o => o.UseTorchSharp());
         }
 
         return AwaitAsync(task, ct);

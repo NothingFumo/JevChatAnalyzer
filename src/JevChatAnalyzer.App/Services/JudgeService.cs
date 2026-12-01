@@ -113,21 +113,9 @@ public sealed class JudgeService : IAsyncDisposable
         var spec = JudgeModelCatalog.Get(modelId);
         if (spec.Id == JudgeModelCatalog.LayaMultilingualId)
         {
-            // 导出好的 ONNX 优先；否则回退旧的 Torch 权重目录
-            var onnx = LayaOnnxStatus(spec, Installer);
-            if (onnx.Present == onnx.Total) return onnx;
             var dir = LayaModel.DefaultDirectory();
             var status = new LayaModel(dir).Status();
             return (status.Present, status.Total, dir);
-        }
-
-        if (spec.Id is JudgeModelCatalog.LayaEnglishId or JudgeModelCatalog.LayaTypedId)
-        {
-            // 有 ONNX 用 ONNX；否则原始权重也可直接由 TorchSharp 运行，不要求用户导出。
-            var onnx = LayaOnnxStatus(spec, Installer);
-            if (onnx.Present == onnx.Total) return onnx;
-            var (weights, files) = Installer.Status(spec);
-            return (weights, files, Installer.DirectoryOf(spec));
         }
 
         var (present, total) = Installer.Status(spec);
@@ -167,10 +155,6 @@ public sealed class JudgeService : IAsyncDisposable
     {
         if (spec.Id == JudgeModelCatalog.LayaMultilingualId)
         {
-            var onnx = LayaOnnxStatus(spec, Installer);
-            if (onnx.Present == onnx.Total)
-                return () => new LayaJudge(new LayaModel(onnx.Directory), useOnnx: true, modelId: spec.Id);
-
             var status = new LayaModel().Status();
             if (!status.Ready)
                 throw new JudgeException(
@@ -180,10 +164,6 @@ public sealed class JudgeService : IAsyncDisposable
 
         if (spec.Id is JudgeModelCatalog.LayaEnglishId or JudgeModelCatalog.LayaTypedId)
         {
-            var layaDir = Installer.DirectoryOf(spec);
-            var onnx = LayaOnnxStatus(spec, Installer);
-            if (onnx.Present == onnx.Total)
-                return () => new LayaJudge(new LayaModel(layaDir), useOnnx: true, modelId: spec.Id);
             if (!Installer.IsReady(spec))
             {
                 var (present, total) = Installer.Status(spec);
@@ -191,8 +171,8 @@ public sealed class JudgeService : IAsyncDisposable
                     $"「{spec.DisplayName}」未下载完整（{present}/{total} 文件），请先在设置中下载。");
             }
 
-            // 应用内直接加载原始权重（TorchSharp），用户无需 Python 或预导出 ONNX。
-            return () => new LayaJudge(new LayaModel(layaDir), useOnnx: false, modelId: spec.Id);
+            var layaDir = Installer.DirectoryOf(spec);
+            return () => new LayaJudge(new LayaModel(layaDir), spec.Id);
         }
 
         if (spec.Id == JudgeModelCatalog.SkejjaId)
@@ -256,17 +236,6 @@ public sealed class JudgeService : IAsyncDisposable
         if (string.Equals(_settings().JudgeModelId, modelId, StringComparison.Ordinal))
             _settings().JudgeModelId = JudgeModelCatalog.DefaultId;
         ct.ThrowIfCancellationRequested();
-    }
-
-    private static readonly string[] LayaOnnxFiles =
-        ["encoder.onnx", "head.onnx", "tokenizer.json", "rl_agent_config.json"];
-
-    private static (int Present, int Total, string Directory) LayaOnnxStatus(
-        JudgeModelSpec spec, JudgeModelInstaller installer)
-    {
-        var dir = installer.DirectoryOf(spec);
-        var present = LayaOnnxFiles.Count(f => File.Exists(Path.Combine(dir, f)));
-        return (present, LayaOnnxFiles.Length, dir);
     }
 
     private ModelMirror Mirror()

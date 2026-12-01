@@ -56,7 +56,7 @@ public static class JudgeModelCatalog
     [
         new(LayaMultilingualId, "Laya multilingual",
             "mmBERT-base，100+ 语言，中文主力判读模型。",
-            1290L * 1024 * 1024, JudgeRuntimeKind.Onnx,
+            647L * 1024 * 1024, JudgeRuntimeKind.Onnx,
             ["中文", "多语言", "推荐"],
             "convaiinnovations/laya-multilingual", null, []),
         new(LayaEnglishId, "Laya English",

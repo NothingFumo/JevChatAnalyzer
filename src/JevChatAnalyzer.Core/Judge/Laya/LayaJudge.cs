@@ -15,28 +15,25 @@ public sealed class LayaJudge : IJudgeRuntime
     private readonly IAnswerSource _source;
 
     private readonly string? _modelId;
-    private readonly bool _useOnnx;
 
     public LayaJudge() : this(new LayaModel())
     {
     }
 
-    public LayaJudge(LayaModel model) : this(model, new LayaAnswerSource(model))
+    public LayaJudge(LayaModel model) : this(model, null)
     {
     }
 
-    /// <summary>ONNX 目录（encoder.onnx + head.onnx + tokenizer.json + rl_agent_config.json）。</summary>
-    public LayaJudge(LayaModel model, bool useOnnx, string? modelId = null)
-        : this(model, new LayaAnswerSource(model, useOnnx), modelId, useOnnx)
+    public LayaJudge(LayaModel model, string? modelId)
+        : this(model, new LayaAnswerSource(model), modelId)
     {
     }
 
-    internal LayaJudge(LayaModel model, IAnswerSource source, string? modelId = null, bool useOnnx = false)
+    internal LayaJudge(LayaModel model, IAnswerSource source, string? modelId = null)
     {
         Model = model;
         _source = source;
         _modelId = modelId;
-        _useOnnx = useOnnx;
     }
 
     /// <summary>模型（下载与就绪状态）。</summary>
@@ -132,19 +129,12 @@ public sealed class LayaJudge : IJudgeRuntime
 
     private bool IsReady()
     {
-        if (_useOnnx)
-            return File.Exists(Path.Combine(Model.Directory, "encoder.onnx"))
-                   && File.Exists(Path.Combine(Model.Directory, "head.onnx"))
-                   && File.Exists(Path.Combine(Model.Directory, "tokenizer.json"));
         return Model.Status().Ready;
     }
 
     private void EnsureReady()
     {
         if (IsReady()) return;
-        if (_useOnnx)
-            throw new JudgeException(
-                $"laya ONNX 模型缺少 encoder.onnx / head.onnx / tokenizer.json。\n目录：{Model.Directory}");
         var status = Model.Status();
         throw new JudgeException(
             $"laya 模型未就绪（{status.Present}/{status.Total} 文件）：请到 设置 → 本地 laya 下载模型。\n" +

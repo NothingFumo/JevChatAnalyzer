@@ -63,3 +63,9 @@
 - Laya English：ONNX 七题 + 原始权重 Torch 加载实测。
 - Laya typed-decisions：ONNX 一题 + 原始权重 Torch 加载实测。
 - Catalog 的原始权重清单已补 `config.json`（NLaya 加载必需），下载 6/6 就绪。
+
+## 最终决策：Laya 只保留 TorchSharp（2026-12-01）
+
+- 移除 Laya 的 ONNX 优先逻辑与 `NLaya.Onnx` 依赖；三项 Laya 统一由 NLaya.TorchSharp 加载原始权重。
+- 用户无需 ONNX 文件、无需 Python；下载原始权重即可运行。
+- ONNX Runtime 适配器仅保留给 Skejja（模型本体是 ONNX）。
